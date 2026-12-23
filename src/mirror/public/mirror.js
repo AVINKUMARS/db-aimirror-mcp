@@ -1,3 +1,4 @@
+import { count, details, friendly, h, healthView, hint, time } from './details.js';
 import { along, arrange, Camera, choose, draw } from './space.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,7 +14,32 @@ history.replaceState(null, '', location.pathname); // keep the key out of the ad
 const canvas = $('scene');
 const ctx = canvas.getContext('2d');
 const cam = new Camera();
-let database = { tables: [], links: [] };
+// Small choices that this browser remembers.
+const choice = (key, normal) => { try { return (localStorage.getItem(key) ?? normal) === 'yes'; } catch { return normal === 'yes'; } };
+const remember = (key, yes) => { try { localStorage.setItem(key, yes ? 'yes' : 'no'); } catch { /* private window */ } };
+let friendlyNames = choice('mirror-friendly', 'yes');
+let realTables = choice('mirror-real', 'no');
+const opened = new Set(); // which details stay open from step to step
+
+let database = { tables: [], links: [], uses: [] };
+let known = new Map();
+const name = (id) => (friendlyNames ? friendly(id) : id.replace(/^public\./, ''));
+const rowsOf = (id) => known.get(id)?.rows ?? 0;
+const isView = (id) => Boolean(known.get(id)?.view);
+function baseTables(id, seen = new Set()) {
+  const found = new Set();
+  for (const u of database.uses) {
+    if (u.view !== id || seen.has(u.table)) continue;
+    seen.add(u.table);
+    if (isView(u.table)) baseTables(u.table, seen).forEach((t) => found.add(t)); else found.add(u.table);
+  }
+  return [...found];
+}
+function tablesFor(s) {
+  if (!realTables) return s.tables;
+  return [...new Set(s.tables.flatMap((t) => (isView(t) ? baseTables(t) : [t])))];
+}
+
 let world = arrange(database);
 let inView = '';
 let all = [];
@@ -34,7 +60,7 @@ const NAMES = {
 function title(s) {
   if (s.why) return s.why;
   if (NAMES[s.tool]) return NAMES[s.tool];
-  const names = s.tables.map((t) => t.split('.').pop()).slice(0, 3).join(', ');
+  const names = tablesFor(s).map(name).slice(0, 3).join(', ');
   return names ? `${s.changes ? 'Changing' : 'Having a look at'} ${names}` : `Using ${s.tool}`;
 }
 // One line in the voice of a friend: easy-going, or calm when something is
@@ -42,32 +68,35 @@ function title(s) {
 function mood(s) {
   if (!s) return 'All quiet. Ask your AI something and watch it get to work.';
   if (s.state === 'waiting') return 'This one needs your yes or no, over in your AI tool. The change is on hold until then.';
+  if (s.slow === 'blocked') return 'It’s stuck for now. Someone else has this data locked.';
+  if (s.slow) return 'Still going. This one’s taking its time.';
   if (s.state === 'running') return 'On it. Give it a moment.';
   if (s.state === 'stopped') {
     return /read-only transaction/.test(s.message) ? 'Don’t worry, nothing changed. Your AI can only read here.' : 'This one didn’t go through. The reason is in the list.';
   }
+  if (s.shown !== undefined) return 'Your table’s ready. The AI only got a summary.';
   if (s.rows === 0) return 'Done. No rows this time.';
   if (s.rows > 0) return `Done. ${s.rows.toLocaleString()} ${s.rows === 1 ? 'row' : 'rows'}.`;
   return 'Okay, that step’s done.';
 }
 const STATES = { running: 'on it', done: 'done', stopped: 'stopped', waiting: 'needs a yes or no' };
 function facts(s) {
-  return [s.tool, STATES[s.state], s.rows !== undefined && `${s.rows} ${s.rows === 1 ? 'row' : 'rows'}`, s.ms !== undefined && (s.ms < 1000 ? `${s.ms} ms` : `${(s.ms / 1000).toFixed(1)} s`)].filter(Boolean).join(', ');
+  return [STATES[s.state], s.rows !== undefined && `${count(s.rows)} ${s.rows === 1 ? 'row' : 'rows'}`, s.ms !== undefined && time(s.ms)].filter(Boolean).join(', ');
 }
 
 // Where the light stops for a step: above the table, or above everything.
 function stop(s) {
-  const n = s && s.tables.map((t) => world.byId.get(t)).filter(Boolean).pop();
+  const n = s && tablesFor(s).map((t) => world.byId.get(t)).filter(Boolean).pop();
   return n ? { x: n.x, y: n.h + 0.45, z: n.z } : { ...REST, y: Math.min(3.4, 1.4 + world.radius * 0.25) };
 }
 
 // Tables stay in view once used, so the scene changes only for a new table.
 function focus() {
-  const used = [...new Set(shown().slice(-60).flatMap((s) => s.tables))].slice(-40);
-  const next = [...used].sort().join('\n');
+  const used = [...new Set(shown().slice(-60).flatMap(tablesFor))].slice(-40);
+  const next = `${realTables} ${[...used].sort().join('\n')}`;
   if (next === inView && world.nodes.length) return;
   inView = next;
-  world = arrange(choose(database, used), world.byId);
+  world = arrange(choose({ tables: database.tables, links: [...database.links, ...(realTables ? [] : database.uses.map((u) => ({ source: u.view, target: u.table })))] }, used), world.byId);
   cam.fit(world.radius, canvas.clientWidth, canvas.clientHeight);
   const hidden = database.tables.length - world.nodes.length;
   $('scope').textContent = hidden > 0 ? `Showing ${world.nodes.length} of ${database.tables.length.toLocaleString()} tables: ${used.length ? 'the ones it used, and those linked to them' : 'your biggest ones'}.` : '';
@@ -78,22 +107,18 @@ function renderList() {
   focus();
   $('empty').hidden = list.length > 0;
   $('steps').hidden = !list.length;
-  const nearEnd = $('steps').scrollHeight - $('steps').scrollTop - $('steps').clientHeight < 80;
+  const nearEnd = $('steps-panel').scrollHeight - $('steps-panel').scrollTop - $('steps-panel').clientHeight < 80;
   $('steps').replaceChildren(...list.map((s, i) => {
-    const li = document.createElement('li');
-    li.className = kind(s);
-    const button = document.createElement('button');
-    button.type = 'button';
-    if (i === at) button.setAttribute('aria-current', 'step');
-    const number = document.createElement('b'); number.textContent = i + 1;
-    const text = document.createElement('span'); text.textContent = title(s);
-    const small = document.createElement('small'); small.textContent = facts(s);
-    button.append(number, text, small);
-    button.addEventListener('click', () => { pause(); go(i); });
-    li.append(button);
+    const note = hint(s, rowsOf);
+    const li = h('li', { className: kind(s) }, h('button', { type: 'button', on: { click: () => { pause(); go(i); } } },
+      h('b', {}, String(i + 1)), h('span', {}, title(s)), h('small', {}, facts(s)), note && h('small', { className: 'hint' }, note)));
     if (i === at) {
-      if (s.message) { const p = document.createElement('p'); p.className = 'why-stopped'; p.textContent = s.message; li.append(p); }
-      if (s.detail && s.detail !== '{}') { const pre = document.createElement('pre'); pre.textContent = s.detail; li.append(pre); }
+      li.firstChild.setAttribute('aria-current', 'step');
+      li.append(h('div', { className: 'more' }, details(s, {
+        name, rowsOf, baseTables, isView,
+        ask: () => load(`steps/${s.id}/others`), openTable: () => popOut(s),
+        isOpen: (k) => opened.has(k), setOpen: (k, yes) => (yes ? opened.add(k) : opened.delete(k)),
+      })));
     }
     return li;
   }));
@@ -104,6 +129,11 @@ function renderList() {
   $('scrub').setAttribute('aria-valuetext', list[at] ? `Step ${at + 1} of ${list.length}: ${title(list[at])}` : 'No steps');
   $('now').textContent = list[at] ? title(list[at]) : 'Ready when you are';
   $('mood').textContent = mood(list[at]);
+  $('pop').hidden = list[at]?.shown === undefined;
+  const inDb = list.reduce((n, s) => n + (s.db ?? 0), 0);
+  const sent = list.reduce((n, s) => n + (s.sent?.tokens ?? 0), 0);
+  $('totals').textContent = list.length ? `So far: ${count(list.length)} ${list.length === 1 ? 'step' : 'steps'}, ${time(inDb)} in the database, about ${count(sent)} tokens to the AI.` : '';
+  for (const n of world.nodes) n.label = name(n.id);
   $('live').setAttribute('aria-pressed', String(live));
   $('play').textContent = playing ? 'Pause' : 'Replay';
   $('play').disabled = !list.length;
@@ -157,11 +187,11 @@ function frame(now) {
     const color = COLORS[kind(s)];
     const age = (at - i) / TRAIL;
     const now_ = i === at;
-    for (const id of s.tables) touched.set(id, { color, amount: (now_ ? 0.72 * ease : 0.42 * (1 - age)), ring: now_ });
+    for (const id of tablesFor(s)) touched.set(id, { color, amount: (now_ ? 0.72 * ease : 0.42 * (1 - age)), ring: now_ });
     if (i > first) arcs.push({ from: stop(list[i - 1]), to: stop(s), color, alpha: now_ ? 0.95 : 0.65 * (1 - age), width: now_ ? 3.5 : 2, progress: now_ ? ease : 1 });
-    if (now_ && s.tables.length > 1) {
+    if (now_ && tablesFor(s).length > 1) {
       const end = stop(s);
-      for (const id of s.tables.slice(0, -1)) {
+      for (const id of tablesFor(s).slice(0, -1)) {
         const n = world.byId.get(id);
         if (n) arcs.push({ from: end, to: { x: n.x, y: n.h, z: n.z }, color, alpha: 0.55, width: 1.6, progress: Math.max(0, ease * 2 - 1) });
       }
@@ -206,7 +236,7 @@ canvas.addEventListener('pointermove', (e) => {
     .sort((a, b) => a.screen[2] - b.screen[2])[0];
   $('hover').hidden = !hit || fingers.size > 0;
   if (hit) {
-    $('hover').textContent = `${hit.id}${hit.view ? ', view' : `, about ${Math.round(hit.rows).toLocaleString()} rows`}`;
+    $('hover').textContent = `${hit.id}${hit.view ? `, a view over ${baseTables(hit.id).length} tables` : `, about ${Math.round(hit.rows).toLocaleString()} rows`}`;
     $('hover').style.left = `${hit.screen[0]}px`; $('hover').style.top = `${hit.screen[1]}px`;
   }
 });
@@ -217,6 +247,51 @@ canvas.addEventListener('keydown', (e) => {
   if (act) { e.preventDefault(); act(); }
 });
 new ResizeObserver(resize).observe(canvas);
+
+async function load(path) {
+  const res = await get(path);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+
+async function popOut(s) {
+  $('table-title').textContent = title(s);
+  $('table-note').textContent = 'Getting it…';
+  $('table').replaceChildren();
+  $('table-box').showModal();
+  try {
+    const t = await load(`steps/${s.id}/table`);
+    $('table-title').textContent = t.title;
+    $('table-note').textContent = `${count(t.rows.length)} ${t.rows.length === 1 ? 'row' : 'rows'}${t.more ? ', and there are more' : ''}. The AI didn’t read these rows, only a summary.`;
+    const numeric = t.columns.map((_, i) => t.rows.some((r) => r[i] !== null) && t.rows.every((r) => r[i] === null || (r[i] !== '' && !Number.isNaN(Number(r[i])))));
+    const side = (i) => (numeric[i] ? 'number' : '');
+    $('table').replaceChildren(h('thead', {}, h('tr', {}, t.columns.map((c, i) => h('th', { scope: 'col', title: c, className: side(i) }, friendlyNames ? friendly(c) : c)))),
+      h('tbody', {}, t.rows.map((r) => h('tr', {}, r.map((v, i) => h('td', { className: side(i) }, v ?? ''))))));
+  } catch (e) { $('table-note').textContent = e.message; }
+}
+$('pop').addEventListener('click', () => popOut(shown()[at]));
+
+let checking;
+async function checkHealth() {
+  try { $('health').replaceChildren(...healthView(await load('health'), name)); } catch (e) { $('health').replaceChildren(h('p', {}, `Couldn’t check just now. ${e.message}`)); }
+}
+function tab(which) {
+  const health = which === 'health';
+  $('tab-steps').setAttribute('aria-pressed', String(!health));
+  $('tab-health').setAttribute('aria-pressed', String(health));
+  $('steps-panel').hidden = health; $('health').hidden = !health;
+  clearInterval(checking);
+  if (health) { $('health').replaceChildren(h('p', {}, 'Having a look…')); checkHealth(); checking = setInterval(() => { if (!$('health').querySelector('[open]')) checkHealth(); }, 30_000); }
+}
+$('tab-steps').addEventListener('click', () => tab('steps'));
+$('tab-health').addEventListener('click', () => tab('health'));
+
+function switches() {
+  $('friendly').checked = friendlyNames; $('real').checked = realTables;
+}
+$('friendly').addEventListener('change', (e) => { friendlyNames = e.target.checked; remember('mirror-friendly', friendlyNames); renderList(); if (!$('health').hidden) checkHealth(); });
+$('real').addEventListener('change', (e) => { realTables = e.target.checked; remember('mirror-real', realTables); moved = performance.now(); renderList(); });
 
 const get = (path) => fetch(path, { headers: { 'x-mirror-key': key } });
 
@@ -259,6 +334,8 @@ async function start() {
   sessionStorage.setItem('mirror-key', key);
   $('gate').hidden = true; $('view').hidden = false;
   database = data;
+  known = new Map(data.tables.map((t) => [t.id, t]));
+  switches();
   inView = '';
   $('ask-http').hidden = !data.connect;
   $('ask-stdio').hidden = data.connect;

@@ -1,10 +1,14 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { EventEmitter } from 'node:events';
 import { registry } from '../core/registry.js';
+import { clock } from '../clock.js';
 import { readOnlyQuery } from '../db.js';
 import { maskText as builtInMask } from '../safety/mask.js';
+import { explain, waiting, weigh } from './insight.js';
 
 export const MIRROR = process.env.MIRROR === 'true';
+// Lets the AI show rows to the person without reading them itself.
+export const MIRROR_RESULTS = MIRROR && process.env.MIRROR_RESULTS === 'true';
 
 const KEEP = 500;
 const steps = [];
@@ -32,7 +36,13 @@ export async function loadGraph() {
     SELECT DISTINCT a.nspname || '.' || c.relname AS source, b.nspname || '.' || r.relname AS target
     FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace a ON a.oid = c.relnamespace
     JOIN pg_class r ON r.oid = k.confrelid JOIN pg_namespace b ON b.oid = r.relnamespace WHERE k.contype = 'f'`);
-  graph = { tables: tables.map((t) => ({ id: `${t.schema}.${t.name}`, ...t })), links };
+  const { rows: uses } = await readOnlyQuery(`
+    SELECT DISTINCT vn.nspname || '.' || v.relname AS view, tn.nspname || '.' || t.relname AS table
+    FROM pg_rewrite r JOIN pg_class v ON v.oid = r.ev_class AND v.relkind IN ('v','m') JOIN pg_namespace vn ON vn.oid = v.relnamespace
+    JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = r.oid AND d.refclassid = 'pg_class'::regclass AND d.refobjid <> v.oid
+    JOIN pg_class t ON t.oid = d.refobjid AND t.relkind IN ('r','p','v','m','f') JOIN pg_namespace tn ON tn.oid = t.relnamespace
+    WHERE vn.nspname NOT LIKE 'pg\\_%' AND vn.nspname <> 'information_schema' AND tn.nspname NOT LIKE 'pg\\_%'`);
+  graph = { tables: tables.map((t) => ({ id: `${t.schema}.${t.name}`, ...t })), links, uses };
   loadedAt = Date.now();
   return graph;
 }
@@ -58,6 +68,29 @@ export function tablesIn(args, tables) {
 
 const publish = (step) => live.emit('step', step);
 
+const shownTables = new Map();
+export const watchers = () => live.listenerCount('step') > 0;
+export const tableOf = (id) => shownTables.get(id);
+export function putTable({ title, columns, rows, more }) {
+  const step = current.getStore();
+  if (!step) return;
+  const cell = (v) => (v === null || v === undefined ? null : clean(v instanceof Date ? v.toISOString() : typeof v === 'object' ? JSON.stringify(v) : v, 200));
+  shownTables.set(step.id, { title: clean(title, 80), columns, rows: rows.map((r) => r.map(cell)), more });
+  if (shownTables.size > 20) shownTables.delete(shownTables.keys().next().value);
+  step.shown = rows.length;
+  step.why ||= clean(title, 80);
+}
+
+const READS = new Set(['query', 'sample_rows', 'row_count', 'find_text', 'run_saved_query', 'show_table']);
+
+// Runs after the answer has gone to the AI, so it adds no delay.
+async function lookCloser(step, last) {
+  try {
+    step.plan = await explain(last);
+    publish(step);
+  } catch { /* the plan is extra: without it the step is still complete */ }
+}
+
 export async function watch({ tool, args, client, session }, run) {
   if (!MIRROR) return run();
   const { tables } = await loadGraph().catch(() => ({ tables: [] }));
@@ -78,12 +111,24 @@ export async function watch({ tool, args, client, session }, run) {
   if (steps.length > KEEP) steps.shift();
   publish(step);
   const started = Date.now();
-  const result = await current.run(step, run);
+  const call = { ms: 0 };
+  const slow = setInterval(async () => {
+    if (step.state !== 'running') return;
+    const blocked = call.pid ? await waiting(call.pid).catch(() => false) : false;
+    if (step.state !== 'running') return;
+    step.slow = blocked ? 'blocked' : 'working';
+    publish(step);
+  }, 3000);
+  const result = await clock.run(call, () => current.run(step, run)).finally(() => clearInterval(slow));
   step.ms = Date.now() - started;
+  step.db = Math.round(call.ms * 10) / 10;
+  delete step.slow;
   step.state = result.isError ? 'stopped' : 'done';
   const text = result.content?.[0]?.text ?? '';
   if (result.isError) step.message = clean(text, 400);
   else {
+    const answer = result.content.map((c) => c.text ?? '').join('');
+    step.sent = weigh(result.content.length === 1 ? answer : `${answer} `, call.last?.sql);
     // Counts and table names only. Rows never reach the mirror.
     try {
       const data = JSON.parse(text);
@@ -92,6 +137,7 @@ export async function watch({ tool, args, client, session }, run) {
     } catch { /* not JSON, such as CSV */ }
   }
   publish(step);
+  if (!result.isError && call.last && READS.has(tool)) setImmediate(() => clock.exit(() => lookCloser(step, call.last)));
   return result;
 }
 
@@ -100,10 +146,12 @@ export async function whileWaiting(ask) {
   const step = current.getStore();
   if (!step) return ask();
   step.state = 'waiting';
+  const since = Date.now();
   publish(step);
   try {
     return await ask();
   } finally {
+    step.waited = Date.now() - since;
     step.state = 'running';
     publish(step);
   }

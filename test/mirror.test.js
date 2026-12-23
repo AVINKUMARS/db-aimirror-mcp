@@ -38,11 +38,13 @@ before(async () => {
   await db.connect();
   await db.query('DROP TABLE IF EXISTS mirror_notes; CREATE TABLE mirror_notes (id int, body text)');
   await db.query("INSERT INTO mirror_notes VALUES (1, 'row-content-must-stay-private')");
-  server = await start({ MIRROR: 'true', MIRROR_KEY: 'watcher' }, PORT);
+  await db.query(`DROP TABLE IF EXISTS mirror_big CASCADE; CREATE TABLE mirror_big (id int PRIMARY KEY, owner_id int, amount int);
+    INSERT INTO mirror_big SELECT g, g % 9000, g FROM generate_series(1, 20000) g; CREATE VIEW mirror_view AS SELECT owner_id, sum(amount) AS total FROM mirror_big GROUP BY 1; ANALYZE mirror_big`);
+  server = await start({ MIRROR: 'true', MIRROR_KEY: 'watcher', MIRROR_RESULTS: 'true', ALLOW_WRITE: 'false' }, PORT);
 });
 after(async () => {
   server?.kill();
-  await db.query('DROP TABLE IF EXISTS mirror_notes');
+  await db.query('DROP TABLE IF EXISTS mirror_notes; DROP TABLE IF EXISTS mirror_big CASCADE');
   await db.end();
 });
 
@@ -50,7 +52,7 @@ test('the page is open but its data needs the mirror key, not the agent key', as
   const page = await fetch(`${base}/mirror/`);
   assert.equal(page.status, 200);
   assert.match(page.headers.get('content-security-policy'), /default-src 'none'/);
-  for (const path of ['graph', 'steps']) {
+  for (const path of ['graph', 'steps', 'health', 'steps/1/others', 'steps/1/table']) {
     assert.equal((await fetch(`${base}/mirror/${path}`)).status, 401);
     assert.equal((await fetch(`${base}/mirror/${path}`, { headers: { 'x-mirror-key': 'agent' } })).status, 401);
     assert.equal((await fetch(`${base}/mirror/${path}?key=watcher`)).status, 401);
@@ -135,4 +137,68 @@ test('a large database is reduced to the tables in use and their neighbours', ()
   const world = arrange(seen);
   assert.ok(world.nodes.every((n) => Number.isFinite(n.x) && Number.isFinite(n.z)));
   assert.ok(world.byId.has('public.t800'));
+});
+
+const read = async (path) => (await fetch(`${base}/mirror/${path}`, { headers: { 'x-mirror-key': 'watcher' } })).json();
+async function run(name, args) {
+  const client = await connect(PORT);
+  const result = await client.callTool({ name, arguments: args });
+  await client.close();
+  await new Promise((r) => setTimeout(r, 400)); // the plan is looked up after the answer
+  return { result, step: (await steps()).at(-1) };
+}
+
+test('a step reports time, tokens and how the data was read', async () => {
+  const slow = await run('query', { sql: 'SELECT id, amount FROM mirror_big WHERE owner_id = 5 AND amount <> 987654' });
+  assert.ok(slow.step.db > 0 && slow.step.db <= slow.step.ms + 1);
+  assert.ok(slow.step.sent.tokens > 0);
+  assert.deepEqual(slow.step.plan.reads, [{ table: 'public.mirror_big', whole: true }]);
+  assert.match(slow.step.plan.ideas[0].statement, /mirror_big" \("owner_id"/);
+  assert.doesNotMatch(JSON.stringify(slow.step.plan), /987654/);
+  const quick = await run('query', { sql: 'SELECT amount FROM mirror_big WHERE id = $1', params: [7] });
+  assert.equal(quick.step.plan.reads[0].index, 'mirror_big_pkey');
+  assert.deepEqual(quick.step.plan.ideas, []);
+  const some = await run('query', { sql: 'SELECT * FROM mirror_big LIMIT 3' });
+  assert.equal(some.step.plan.reads[0].start, true);
+  const sorted = await run('query', { sql: 'SELECT * FROM mirror_big ORDER BY amount LIMIT 3' });
+  assert.equal(sorted.step.plan.reads[0].whole, true);
+});
+
+test('views and temporary results are traced to real tables', async () => {
+  const { step } = await run('query', { sql: 'WITH top AS (SELECT * FROM mirror_view), rest AS (SELECT 1) SELECT count(*) FROM top' });
+  assert.deepEqual(step.tables, ['public.mirror_view']);
+  assert.deepEqual(step.plan.reads.map((r) => r.table), ['public.mirror_big']);
+  assert.deepEqual(step.plan.temporary, ['top', 'rest']);
+  assert.ok((await read('graph')).uses.some((u) => u.view === 'public.mirror_view' && u.table === 'public.mirror_big'));
+});
+
+test('show_table gives rows to the person and only a summary to the AI', async () => {
+  const { result, step } = await run('show_table', { sql: 'SELECT id, body FROM mirror_notes', title: 'Notes' });
+  assert.doesNotMatch(JSON.stringify(result), /row-content-must-stay-private/);
+  assert.equal(JSON.parse(result.content[0].text).shown, 1);
+  assert.doesNotMatch(JSON.stringify(step), /row-content-must-stay-private/);
+  assert.deepEqual(await read(`steps/${step.id}/table`), { title: 'Notes', columns: ['id', 'body'], rows: [['1', 'row-content-must-stay-private']], more: false });
+  const change = await run('show_table', { sql: 'DELETE FROM mirror_notes RETURNING *', title: 'x' });
+  assert.equal(change.step.state, 'stopped');
+});
+
+test('a query behind a lock is reported as stuck while it waits', async () => {
+  await db.query('BEGIN; LOCK mirror_notes');
+  const client = await connect(PORT);
+  const call = client.callTool({ name: 'query', arguments: { sql: 'SELECT count(*) FROM mirror_notes' } });
+  try {
+    await new Promise((r) => setTimeout(r, 3800));
+    assert.equal((await steps()).at(-1).slow, 'blocked');
+  } finally { await db.query('ROLLBACK'); }
+  await call;
+  assert.equal((await steps()).at(-1).slow, undefined);
+  await client.close();
+});
+
+test('health answers with sizes and counts', async () => {
+  const d = await read('health');
+  assert.ok(d.size > 0 && d.most_connections > 0 && Array.isArray(d.biggest));
+  const { step } = await run('query', { sql: 'SELECT count(*) FROM mirror_big' });
+  const o = await read(`steps/${step.id}/others`);
+  assert.ok(o.missing || Array.isArray(o.queries));
 });

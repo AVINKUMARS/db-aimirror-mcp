@@ -14,7 +14,7 @@ const toCsv = (r) => [r.fields.map((f) => csvCell(f.name)), ...r.rows.map((row) 
   .map((line) => line.join(',')).join('\n');
 
 function ok(data) {
-  return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+  return { content: [{ type: 'text', text: JSON.stringify(data) }] };
 }
 
 function err(message) {

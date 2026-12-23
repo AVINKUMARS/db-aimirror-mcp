@@ -67,10 +67,22 @@ Blue is reading, brown is changing, purple needs a yes or no from a person and r
 - **Client starts the server (stdio):** the link is printed in the client's log for this server. With Docker, also pass `-e MIRROR=true -e MIRROR_KEY=<your key> -e MIRROR_HOST=0.0.0.0 -p 127.0.0.1:3939:3939` and open `http://localhost:3939/mirror/`.
 - **Shared server (HTTP):** also set `MIRROR_KEY`, then open `/mirror/` on the server and enter that key. It is separate from `MCP_API_KEY`: a person who watches cannot query the database with it.
 
+Each step says in one line what matters, and opens to show more:
+
+- **Time:** how long it took, how much of that was the database, and how it compares with other queries on the same tables (needs `pg_stat_statements`).
+- **How it read:** which index it used, or that it read a whole table, with an index idea when one might help.
+- **Tokens:** about how much text the AI received, and what would make it less.
+- **Views:** the real tables behind a view, and temporary results that existed only inside the query.
+- **Stuck:** a query that is waiting for a lock says so while it waits.
+
+The Health tab shows the database size, connections, the biggest tables and what needs attention.
+
+With `MIRROR_RESULTS=true` the AI also gets the tool `show_table`. The rows appear on the mirror for the person, and the AI receives only the row count, column names and totals. It saves tokens and keeps the rows out of the conversation. Anyone with the mirror key can then see those rows, so share that key with care.
+
 What it shows, and what it does not:
 
 - The agent is asked to give a short reason for each step. That is what the agent *says*. No MCP server can see a model's private reasoning, and an agent can leave the reason out or get it wrong.
-- It shows the tool, SQL, tables, time and row count. Result rows are never sent to it, but error messages and SQL are, and they can contain values. Common personal identifiers are always masked.
+- It shows the tool, SQL, tables, time and row count. Result rows are never sent to it unless you turn on `MIRROR_RESULTS`, but error messages and SQL are, and they can contain values. Common personal identifiers are always masked.
 - In a large database it draws only the tables the agent used and the ones linked to them. All steps are in the list.
 - Tables are found by reading the SQL, so a table used inside a view or function is not marked.
 - The last 500 steps are kept in memory and are gone after a restart. Use `AUDIT_LOG` for a record.
@@ -225,6 +237,7 @@ Note the URL ends in `/mcp` (Streamable HTTP), not `/sse`. Antigravity will not 
 | `EXTENSIONS` | _none_ | JavaScript extensions, separated by commas. They run with full trust |
 | `MIRROR` | `false` | Set to `true` to turn on [the mirror](#the-mirror) |
 | `MIRROR_KEY` | _random with stdio_ | Key for watching. Required over HTTP |
+| `MIRROR_RESULTS` | `false` | Set to `true` to add `show_table`, which puts rows on the mirror instead of sending them to the AI |
 | `MIRROR_PORT` | `3939` | Port of the mirror with stdio |
 | `MIRROR_HOST` | `127.0.0.1` | Address the mirror listens on with stdio |
 | `AUDIT_LOG` | _off_ | `stderr`, or a file path that receives one JSON object per call |

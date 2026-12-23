@@ -4,7 +4,7 @@ import { stripComments } from '../safety/cost.js';
 
 const SAMPLE_ROWS = 5;
 
-const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] });
+const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data) }] });
 const err = (message) => ({ isError: true, content: [{ type: 'text', text: message }] });
 
 // Runs one statement in its own transaction. The connection is discarded

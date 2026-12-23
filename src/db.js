@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { timeQueries } from './clock.js';
 const { Pool } = pg;
 
 // false (default)  every statement runs read-only
@@ -12,6 +13,8 @@ export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   statement_timeout: Number(process.env.STATEMENT_TIMEOUT_MS || 30000),
 });
+
+pool.on('connect', timeQueries);
 
 pool.on('error', (err) => {
   console.error('Unexpected error on idle pg client:', err.message);
@@ -45,8 +48,8 @@ export async function readOnlyLimited(text, params, limit) {
   let broken;
   try {
     await client.query('BEGIN READ ONLY');
-    await client.query({ text: `DECLARE warden_cursor NO SCROLL CURSOR FOR ${text}`, values: params || [], queryMode: 'extended' });
-    const r = await client.query(`FETCH ${limit + 1} FROM warden_cursor`);
+    await client.query({ text: `DECLARE mirror_cursor NO SCROLL CURSOR FOR ${text}`, values: params || [], queryMode: 'extended' });
+    const r = await client.query(`FETCH ${limit + 1} FROM mirror_cursor`);
     const truncated = r.rows.length > limit;
     if (truncated) r.rows.length = limit;
     return { command: 'SELECT', rows: r.rows, rowCount: r.rows.length, fields: r.fields, truncated };

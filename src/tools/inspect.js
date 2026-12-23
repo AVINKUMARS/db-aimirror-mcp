@@ -20,7 +20,7 @@ const HIDDEN_SCHEMAS = [
 ];
 
 function ok(data) {
-  return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+  return { content: [{ type: 'text', text: JSON.stringify(data) }] };
 }
 
 function err(message) {
