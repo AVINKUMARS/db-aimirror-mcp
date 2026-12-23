@@ -1,0 +1,131 @@
+import { z } from 'zod';
+import { pool, readOnlyQuery } from '../db.js';
+import { checkCost } from '../safety/cost.js';
+import { describeError, err, guarded, ident, ok, rows, trimSql } from './common.js';
+
+const blank = (sql) => sql
+  .replace(/--[^\n]*/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ')
+  .replace(/\$(\w*)\$[\s\S]*?\$\1\$/g, "''").replace(/'(?:[^']|'')*'/g, "''");
+
+// Things that are legal SQL but often a mistake.
+export function lint(sql) {
+  const s = blank(sql);
+  const notes = [];
+  if (/\bselect\s+\*/i.test(s)) notes.push('SELECT * returns every column. Name the ones you need.');
+  if (/=\s*null\b/i.test(s) || /<>\s*null\b/i.test(s)) notes.push('Comparing with = NULL is never true. Use IS NULL.');
+  if (/\bnot\s+in\s*\(\s*select\b/i.test(s)) notes.push('NOT IN (SELECT ...) returns nothing if the subquery contains a NULL. Use NOT EXISTS.');
+  if (/\blimit\b/i.test(s) && !/\border\s+by\b/i.test(s)) notes.push('LIMIT without ORDER BY returns arbitrary rows.');
+  if (/\bbetween\b[^;]*\b(date|timestamp)/i.test(s)) notes.push('BETWEEN includes both ends. For timestamps, >= start AND < end is safer.');
+  if ((s.match(/\bjoin\b/gi) || []).length >= 2 && /\b(sum|count|avg)\s*\((?!\s*distinct)/i.test(s)) {
+    notes.push('Totals over several joins can count a row more than once. Check the row count before and after each join, or aggregate first.');
+  }
+  return notes;
+}
+
+function* walk(plan) {
+  yield plan;
+  for (const child of plan.Plans || []) yield* walk(child);
+}
+
+async function planOf(sql) {
+  const r = await rows(`EXPLAIN (FORMAT JSON) ${sql}`);
+  return r[0]['QUERY PLAN'][0].Plan;
+}
+
+// Equality columns first, then one range column: the order a B-tree can use.
+function indexColumns(filter, columns) {
+  const eq = new Set();
+  const range = new Set();
+  for (const m of filter.matchAll(/\(?"?(\w+)"?\)?(?:::[\w ]+?)? (=|<=|>=|<|>) /g)) {
+    if (columns.has(m[1])) (m[2] === '=' ? eq : range).add(m[1]);
+  }
+  const first = [...range].find((c) => !eq.has(c));
+  return [...eq, ...(first ? [first] : [])].slice(0, 4);
+}
+
+export function register(mcp) {
+  mcp.tool(
+    'check_sql',
+    'Check a statement WITHOUT running it: is it valid, what would it cost, how many rows are expected, and does it contain common mistakes. Use it before a query you are unsure about.',
+    { sql: z.string(), params: z.array(z.any()).optional() },
+    async ({ sql, params }) => {
+      try {
+        const r = await readOnlyQuery(`EXPLAIN (FORMAT JSON) ${sql}`, params);
+        const plan = r.rows[0]['QUERY PLAN'][0].Plan;
+        return ok({
+          valid: true, estimated_cost: plan['Total Cost'], estimated_rows: plan['Plan Rows'],
+          full_scans: [...walk(plan)].filter((n) => n['Node Type'] === 'Seq Scan').map((n) => n['Relation Name']),
+          notes: lint(sql),
+        });
+      } catch (e) {
+        return ok({ valid: false, error: await describeError(e), notes: lint(sql) });
+      }
+    },
+  );
+
+  mcp.tool(
+    'compare_queries',
+    'Run two SELECT statements and report whether they return the same rows, ignoring order. Use it to verify a rewritten query, or to reconcile two tables.',
+    { sql_a: z.string(), sql_b: z.string(), examples: z.number().int().min(0).max(50).optional().default(5) },
+    guarded('compare_queries', async ({ sql_a, sql_b, examples }) => {
+      const a = trimSql(sql_a);
+      const b = trimSql(sql_b);
+      await checkCost(a);
+      await checkCost(b);
+      const both = `WITH a AS (${a}\n), b AS (${b}\n), only_a AS (TABLE a EXCEPT ALL TABLE b), only_b AS (TABLE b EXCEPT ALL TABLE a)`;
+      const [count] = await rows(`${both} SELECT (SELECT count(*) FROM a) AS rows_a, (SELECT count(*) FROM b) AS rows_b,
+        (SELECT count(*) FROM only_a) AS only_in_a, (SELECT count(*) FROM only_b) AS only_in_b`);
+      const same = count.only_in_a === '0' && count.only_in_b === '0';
+      if (same) return ok({ same, ...count });
+      return ok({
+        same, ...count,
+        examples_only_in_a: await rows(`${both} SELECT * FROM only_a LIMIT ${examples}`),
+        examples_only_in_b: await rows(`${both} SELECT * FROM only_b LIMIT ${examples}`),
+      });
+    }),
+  );
+
+  mcp.tool(
+    'suggest_indexes',
+    'Suggest indexes for one query from its plan. If the hypopg extension is installed, each suggestion is tested as a hypothetical index and the new cost is shown. Nothing is created.',
+    { sql: z.string() },
+    guarded('suggest_indexes', async ({ sql }) => {
+      const plan = await planOf(sql);
+      const suggestions = [];
+      for (const node of walk(plan)) {
+        if (node['Node Type'] !== 'Seq Scan' || !node.Filter) continue;
+        const [table] = await rows(`SELECT n.nspname AS schema, c.reltuples::bigint AS rows, array_agg(a.attname::text) AS columns
+          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0
+          WHERE c.relname = $1 AND pg_table_is_visible(c.oid) OR c.oid = to_regclass($2)
+          GROUP BY 1, 2 LIMIT 1`, [node['Relation Name'], sql.match(new RegExp(`"?\\w+"?\\."?${node['Relation Name']}"?`, 'i'))?.[0] ?? '']);
+        if (!table) continue;
+        const columns = indexColumns(node.Filter, new Set(table.columns));
+        if (!columns.length) continue;
+        suggestions.push({
+          table: `${table.schema}.${node['Relation Name']}`, table_rows: table.rows, expected_matches: node['Plan Rows'], filter: node.Filter,
+          statement: `CREATE INDEX CONCURRENTLY ON ${ident(table.schema)}.${ident(node['Relation Name'])} (${columns.map(ident).join(', ')})`,
+        });
+      }
+      const [hypo] = await rows(`SELECT quote_ident(n.nspname) AS schema FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE extname = 'hypopg'`);
+      if (hypo) {
+        for (const s of suggestions) {
+          const client = await pool.connect();
+          try {
+            await client.query('BEGIN READ ONLY');
+            await client.query(`SELECT * FROM ${hypo.schema}.hypopg_create_index($1)`, [s.statement.replace(' CONCURRENTLY', '')]);
+            const r = await client.query({ text: `EXPLAIN (FORMAT JSON) ${sql}`, queryMode: 'extended' });
+            const after = r.rows[0]['QUERY PLAN'][0].Plan['Total Cost'];
+            s.tested = { cost_before: plan['Total Cost'], cost_with_index: after, useful: after < plan['Total Cost'] * 0.9 };
+          } finally {
+            await client.query('ROLLBACK').catch(() => {});
+            client.release(true); // hypothetical indexes live as long as the connection
+          }
+        }
+      }
+      return ok({
+        current_cost: plan['Total Cost'], suggestions,
+        note: hypo ? undefined : 'Suggestions come from the filters in the plan and were not tested. Install hypopg to test them without building an index.',
+      });
+    }),
+  );
+}

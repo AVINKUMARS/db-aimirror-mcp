@@ -17,6 +17,10 @@ import { register as registerMutate } from './tools/mutate.js';
 import { register as registerMigrate } from './tools/migrate.js';
 import { register as registerApprove } from './tools/approve.js';
 import { register as registerInsight } from './tools/insight.js';
+import { register as registerSql } from './toolkit/sql.js';
+import { register as registerData } from './toolkit/data.js';
+import { register as registerOperations } from './toolkit/operations.js';
+import { register as registerKnowledge } from './toolkit/knowledge.js';
 
 const { version: VERSION } = createRequire(import.meta.url)('../package.json');
 
@@ -63,6 +67,10 @@ function createMcpServer() {
   registerInspect(mcp, db);
   registerInsight(mcp, db, { serverCanWrite: ALLOW_WRITE || APPROVE_WRITE });
   registerQuery(mcp, db);
+  registerSql(mcp);
+  registerData(mcp);
+  registerOperations(mcp, { approvals: APPROVE_WRITE });
+  registerKnowledge(mcp);
   if (ALLOW_WRITE) registerMutate(mcp, db, pool);
   if (APPROVE_WRITE) registerApprove(mcp, pool);
   registerMigrate(mcp, db, { allowWrites: ALLOW_WRITE });
