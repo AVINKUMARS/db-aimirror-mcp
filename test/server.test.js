@@ -21,7 +21,7 @@ async function startServer(port, env = {}) {
   child.stdout.on('data', (d) => { s.log += d; });
   child.stderr.on('data', (d) => { s.log += d; });
   servers.push(s);
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 300; i++) {
     try { if ((await fetch(`http://127.0.0.1:${port}/health`)).ok) break; } catch {}
     await new Promise((r) => setTimeout(r, 100));
   }

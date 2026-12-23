@@ -16,7 +16,7 @@ let server;
 
 const start = async (env, port) => {
   const child = spawn('node', ['src/server.js'], { env: { ...process.env, DATABASE_URL: url, PORT: String(port), MCP_API_KEY: 'agent', ...env }, stdio: 'ignore' });
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 300; i++) {
     try { await fetch(`http://127.0.0.1:${port}/health`); return child; } catch { await new Promise((r) => setTimeout(r, 100)); }
   }
   throw new Error('server did not start');

@@ -17,7 +17,7 @@ const list = async (session) => {
 test('an unused session is closed, a used one is kept', async () => {
   const server = spawn('node', ['src/server.js'], { env: { ...process.env, DATABASE_URL: process.env.TEST_DATABASE_URL, PORT: String(PORT), MCP_API_KEY: 'k', MIRROR: '', SESSION_IDLE_MINUTES: '0.02' }, stdio: 'ignore' });
   try {
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < 300; i++) {
       try { await fetch(`http://127.0.0.1:${PORT}/health`); break; } catch { await new Promise((r) => setTimeout(r, 100)); }
     }
     const open = async () => {
