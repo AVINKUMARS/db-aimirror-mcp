@@ -1,4 +1,4 @@
-# Extending Postgres Warden
+# Extending Postgres AI Mirror
 
 The core stays small and does the parts that must not go wrong: read-only execution, approval, masking, cost limits and the audit log. Everything else can be added in two ways, and always passes through that core.
 
@@ -72,7 +72,7 @@ node src/core/check-source.js /path/extension.mjs sales orders "SELECT * FROM or
 
 ```bash
 docker run -i --rm -e DATABASE_URL -v /path/extensions:/extensions:ro \
-  -e EXTENSIONS=/extensions/one.mjs ghcr.io/scalingwolf/postgres-warden-mcp:latest --stdio
+  -e EXTENSIONS=/extensions/one.mjs ghcr.io/scalingwolf/postgres-aimirror-mcp:latest --stdio
 ```
 
 ## Compatibility

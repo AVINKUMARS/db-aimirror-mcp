@@ -1,17 +1,17 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.scalingwolf/postgres-warden-mcp",
-  "title": "Postgres Warden MCP",
-  "description": "Self-hosted PostgreSQL and Supabase server: inspect, query and migrate. Read-only by default.",
+  "name": "io.github.scalingwolf/postgres-aimirror-mcp",
+  "title": "Postgres AI Mirror MCP",
+  "description": "Watch AI agents work in your PostgreSQL or Supabase database, live in 3D. Read-only by default.",
   "repository": {
-    "url": "https://github.com/scalingwolf/postgres-warden-mcp",
+    "url": "https://github.com/scalingwolf/postgres-aimirror-mcp",
     "source": "github"
   },
-  "version": "3.2.0",
+  "version": "4.0.0",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/scalingwolf/postgres-warden-mcp:3.2.0",
+      "identifier": "ghcr.io/scalingwolf/postgres-aimirror-mcp:4.0.0",
       "runtimeHint": "docker",
       "transport": {
         "type": "stdio"
@@ -74,6 +74,17 @@
           "name": "ACCESS_EXPIRES_AT",
           "description": "Refuse all calls after this time, e.g. 2027-01-31T18:00:00Z",
           "format": "string"
+        },
+        {
+          "name": "MIRROR",
+          "description": "Set to true to watch the agent live in 3D",
+          "format": "boolean",
+          "default": "false"
+        },
+        {
+          "name": "MIRROR_KEY",
+          "description": "Key for opening the mirror",
+          "isSecret": true
         }
       ]
     }

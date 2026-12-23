@@ -9,7 +9,7 @@ init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 echo "stdio"
 { echo "$init"; sleep 5; } \
   | docker run -i --rm --network host -e DATABASE_URL="$db" "$image" --stdio \
-  | jq -e '.result.serverInfo.name == "postgres-warden-mcp"'
+  | jq -e '.result.serverInfo.name == "postgres-aimirror-mcp"'
 
 echo "HTTP"
 id="$(docker run -d --network host -e DATABASE_URL="$db" -e MCP_API_KEY=ci-key "$image")"
