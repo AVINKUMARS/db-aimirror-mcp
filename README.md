@@ -6,7 +6,7 @@ A self-hosted [MCP](https://modelcontextprotocol.io) server that lets AI agents 
 
 ## Quick start
 
-Needs Node.js 20 or later. There are two ways to run it.
+Needs Docker. There are two ways to run it.
 
 ### Let your MCP client start it (stdio)
 
@@ -16,27 +16,35 @@ Add this to the MCP settings of Claude Desktop, Cursor or another client:
 {
   "mcpServers": {
     "postgres": {
-      "command": "npx",
-      "args": ["-y", "postgres-warden-mcp", "--stdio"],
+      "command": "docker",
+      "args": [
+        "run", "-i", "--rm", "-e", "DATABASE_URL",
+        "ghcr.io/scalingwolf/postgres-warden-mcp:latest", "--stdio"
+      ],
       "env": {
-        "DATABASE_URL": "postgres://user:password@localhost:5432/mydb"
+        "DATABASE_URL": "postgres://user:password@db.example.com:5432/mydb"
       }
     }
   }
 }
 ```
 
+If the database runs on your own computer, use `host.docker.internal` as the host instead of `localhost`. On Linux, also add `"--add-host=host.docker.internal:host-gateway"` after `"--rm"`.
+
 ### Run it as a shared server (HTTP)
 
 ```bash
-export DATABASE_URL="postgres://user:password@localhost:5432/mydb"
+export DATABASE_URL="postgres://user:password@db.example.com:5432/mydb"
 export MCP_API_KEY="$(openssl rand -hex 32)"
-npx postgres-warden-mcp
+docker run -d -p 3000:3000 -e DATABASE_URL -e MCP_API_KEY \
+  ghcr.io/scalingwolf/postgres-warden-mcp:latest
 ```
 
 The server listens on `http://localhost:3000/mcp`. Clients send the key in the `x-api-key` header; see [Connecting clients](#connecting-clients).
 
-To run from source instead:
+### Run from source
+
+Needs Node.js 20 or later.
 
 ```bash
 git clone https://github.com/scalingwolf/postgres-warden-mcp.git
