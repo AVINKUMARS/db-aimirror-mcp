@@ -1,0 +1,108 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import pg from 'pg';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+
+const DATABASE_URL = process.env.TEST_DATABASE_URL;
+if (!DATABASE_URL) throw new Error('Set TEST_DATABASE_URL to a disposable PostgreSQL database.');
+
+const KEY = 'test-key-not-secret';
+const admin = new pg.Client({ connectionString: DATABASE_URL });
+const servers = [];
+
+async function startServer(port, env = {}) {
+  const child = spawn(process.execPath, ['src/server.js'], {
+    env: { ...process.env, ALLOW_WRITE: '', DATABASE_URL, MCP_API_KEY: KEY, PORT: String(port), ...env },
+  });
+  const s = { child, port, log: '' };
+  child.stdout.on('data', (d) => { s.log += d; });
+  child.stderr.on('data', (d) => { s.log += d; });
+  servers.push(s);
+  for (let i = 0; i < 50; i++) {
+    try { if ((await fetch(`http://127.0.0.1:${port}/health`)).ok) break; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  s.client = new Client({ name: 'test', version: '1.0.0' });
+  await s.client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
+    requestInit: { headers: { 'x-api-key': KEY } },
+  }));
+  s.call = (name, args = {}) => s.client.callTool({ name, arguments: args });
+  return s;
+}
+const count = async () => (await admin.query('SELECT count(*)::int AS n FROM mcp_test.items')).rows[0].n;
+
+let ro, rw;
+before(async () => {
+  await admin.connect();
+  await admin.query(`DROP SCHEMA IF EXISTS mcp_test CASCADE; CREATE SCHEMA mcp_test;
+    CREATE TABLE mcp_test.items (id serial PRIMARY KEY, name text);
+    INSERT INTO mcp_test.items (name) VALUES ('a'), ('b');`);
+  ro = await startServer(34101);
+  rw = await startServer(34102, { ALLOW_WRITE: 'true' });
+});
+after(async () => {
+  for (const s of servers) { await s.client?.close(); s.child.kill(); }
+  await admin.query('DROP SCHEMA IF EXISTS mcp_test CASCADE');
+  await admin.end();
+});
+
+test('requests without a valid key are rejected', async () => {
+  for (const headers of [{}, { 'x-api-key': 'wrong' }]) {
+    const r = await fetch('http://127.0.0.1:34101/mcp', { method: 'POST', headers });
+    assert.equal(r.status, 401);
+  }
+});
+
+test('API key in the query string is never logged', async () => {
+  await fetch('http://127.0.0.1:34101/mcp?key=super-secret-value', { method: 'POST' });
+  await new Promise((r) => setTimeout(r, 200));
+  assert.match(ro.log, /POST \/mcp/);
+  assert.doesNotMatch(ro.log, /super-secret-value/);
+});
+
+test('write tools are only registered when ALLOW_WRITE=true', async () => {
+  const names = async (s) => (await s.client.listTools()).tools.map((t) => t.name);
+  const a = await names(ro), b = await names(rw);
+  for (const t of ['execute', 'execute_tx', 'insert_row', 'update_rows', 'delete_rows', 'upsert_row', 'truncate', 'apply_migration']) {
+    assert.ok(!a.includes(t), `${t} must be absent in read-only mode`);
+    assert.ok(b.includes(t), `${t} must be present in read-write mode`);
+  }
+});
+
+test('read-only mode can read', async () => {
+  const r = await ro.call('query', { sql: 'SELECT name FROM mcp_test.items ORDER BY id' });
+  assert.ok(!r.isError, r.content[0].text);
+  assert.match(r.content[0].text, /"a"/);
+  assert.ok(!(await ro.call('describe_table', { schema: 'mcp_test', table: 'items' })).isError);
+});
+
+test('read-only mode blocks writes, including escape attempts', async () => {
+  for (const sql of [
+    "INSERT INTO mcp_test.items (name) VALUES ('x')",
+    'DROP TABLE mcp_test.items',
+    'COMMIT; DELETE FROM mcp_test.items',
+    'WITH d AS (DELETE FROM mcp_test.items RETURNING *) SELECT * FROM d',
+    "SELECT set_config('transaction_read_only', 'off', false)",
+    "SELECT nextval('mcp_test.items_id_seq')",
+  ]) {
+    const r = await ro.call('query', { sql });
+    assert.ok(r.isError, `should be blocked: ${sql}`);
+    assert.equal(await count(), 2);
+  }
+  // Statements that end the transaction or change session defaults must not affect later calls.
+  for (const sql of ['COMMIT', 'SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE', 'SET TRANSACTION READ WRITE']) {
+    await ro.call('query', { sql });
+    assert.ok((await ro.call('query', { sql: 'DELETE FROM mcp_test.items' })).isError);
+  }
+  await ro.call('explain', { sql: 'DELETE FROM mcp_test.items', analyze: true });
+  await ro.call('sample_rows', { schema: 'mcp_test', table: 'items', limit: 1, where: '1=1; DELETE FROM mcp_test.items' });
+  assert.equal(await count(), 2);
+});
+
+test('read-write mode can write', async () => {
+  const r = await rw.call('insert_row', { schema: 'mcp_test', table: 'items', values: { name: 'c' } });
+  assert.ok(!r.isError, r.content[0].text);
+  assert.equal(await count(), 3);
+});

@@ -24,7 +24,7 @@ async function tableExists(db, schema, table) {
   return r.rowCount > 0;
 }
 
-export function register(mcp, db) {
+export function register(mcp, db, { allowWrites = false } = {}) {
   mcp.tool(
     'list_migrations',
     'List applied migrations from known migration tables (supabase_migrations.schema_migrations, public.gorp_migrations, sys.migrations, etc.). Pass a specific schema/table to override probing.',
@@ -61,7 +61,7 @@ export function register(mcp, db) {
     },
   );
 
-  mcp.tool(
+  if (allowWrites) mcp.tool(
     'apply_migration',
     'Apply a migration SQL block in a transaction, then record it in supabase_migrations.schema_migrations. Override schema/table for non-Supabase migration tracking.',
     {

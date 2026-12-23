@@ -1,13 +1,20 @@
 {
   "name": "mcp-server",
-  "version": "1.0.0",
-  "description": "",
+  "version": "3.0.0",
+  "description": "Self-hosted MCP server for PostgreSQL: schema inspection, queries and migrations. Read-only by default.",
   "main": "src/server.js",
   "type": "module",
   "scripts": {
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
   },
-  "keywords": [],
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "postgres",
+    "postgresql",
+    "supabase"
+  ],
   "author": "",
   "license": "ISC",
   "dependencies": {
@@ -18,5 +25,12 @@
     "morgan": "^1.10.1",
     "pg": "^8.21.0",
     "zod": "^4.4.3"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/scalingwolf/mcp-server.git"
   }
 }
