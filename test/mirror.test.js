@@ -6,6 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { tablesIn } from '../src/mirror/events.js';
+import { arrange, choose } from '../src/mirror/public/space.js';
 
 const url = process.env.TEST_DATABASE_URL;
 const PORT = 3977;
@@ -122,4 +123,16 @@ test('tables are found in SQL, not in comments or text', () => {
   assert.deepEqual(tablesIn({ sql: 'UPDATE sales.orders SET a = 1' }, tables), ['sales.orders']);
   assert.deepEqual(tablesIn({ sql: "SELECT 'from items' -- from items\nFROM leads" }, tables), ['sales.leads']);
   assert.deepEqual(tablesIn({ schema: 'public', table: 'items' }, tables), ['public.items']);
+});
+
+test('a large database is reduced to the tables in use and their neighbours', () => {
+  const tables = Array.from({ length: 900 }, (_, i) => ({ id: `public.t${i}`, name: `t${i}`, schema: 'public', rows: 900 - i, view: false }));
+  const graph = { tables, links: [{ source: 'public.t800', target: 'public.t850' }, { source: 'public.t1', target: 'public.t2' }] };
+  const seen = choose(graph, ['public.t800', 'public.unknown']);
+  const ids = seen.tables.map((x) => x.id);
+  assert.deepEqual(ids, ['public.t800', 'public.t850']);
+  assert.equal(choose(graph, []).tables.length, 24);
+  const world = arrange(seen);
+  assert.ok(world.nodes.every((n) => Number.isFinite(n.x) && Number.isFinite(n.z)));
+  assert.ok(world.byId.has('public.t800'));
 });

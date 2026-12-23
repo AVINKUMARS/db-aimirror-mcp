@@ -27,7 +27,7 @@ export async function loadGraph() {
     SELECT n.nspname AS schema, c.relname AS name, greatest(c.reltuples, 0)::float8 AS rows, c.relkind IN ('v','m') AS view
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE c.relkind IN ('r','p','v','m','f') AND NOT c.relispartition AND n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'
-    ORDER BY c.reltuples DESC, 1, 2 LIMIT 200`);
+    ORDER BY c.reltuples DESC, 1, 2 LIMIT 5000`);
   const { rows: links } = await readOnlyQuery(`
     SELECT DISTINCT a.nspname || '.' || c.relname AS source, b.nspname || '.' || r.relname AS target
     FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace a ON a.oid = c.relnamespace

@@ -16,7 +16,8 @@ function allowed(req, res, next) {
   return next();
 }
 
-export function mirrorRoutes() {
+// `connect` is true when agents reach this server over HTTP at the same address.
+export function mirrorRoutes({ connect = false } = {}) {
   const router = express.Router();
   router.use((req, res, next) => {
     res.set({
@@ -29,7 +30,7 @@ export function mirrorRoutes() {
   });
   router.get('/graph', allowed, async (_req, res) => {
     try {
-      res.json(await loadGraph());
+      res.json({ ...(await loadGraph()), connect });
     } catch (e) {
       res.status(500).json({ error: `The tables could not be read: ${e.message}` });
     }

@@ -62,7 +62,7 @@ Set `MIRROR=true` to watch an agent work, live and in 3D. Each table is a block,
 
 ![The mirror: tables as blocks in 3D, a numbered path between them, and the list of steps with the reason for each one](docs/images/mirror.png)
 
-Blue is reading, brown is changing, purple is waiting for a person and red was stopped.
+Blue is reading, brown is changing, purple needs a yes or no from a person and red was stopped.
 
 - **Client starts the server (stdio):** the link is printed in the client's log for this server. With Docker, also pass `-e MIRROR=true -e MIRROR_KEY=<your key> -e MIRROR_HOST=0.0.0.0 -p 127.0.0.1:3939:3939` and open `http://localhost:3939/mirror/`.
 - **Shared server (HTTP):** also set `MIRROR_KEY`, then open `/mirror/` on the server and enter that key. It is separate from `MCP_API_KEY`: a person who watches cannot query the database with it.
@@ -71,6 +71,7 @@ What it shows, and what it does not:
 
 - The agent is asked to give a short reason for each step. That is what the agent *says*. No MCP server can see a model's private reasoning, and an agent can leave the reason out or get it wrong.
 - It shows the tool, SQL, tables, time and row count. Result rows are never sent to it, but error messages and SQL are, and they can contain values. Common personal identifiers are always masked.
+- In a large database it draws only the tables the agent used and the ones linked to them. All steps are in the list.
 - Tables are found by reading the SQL, so a table used inside a view or function is not marked.
 - The last 500 steps are kept in memory and are gone after a restart. Use `AUDIT_LOG` for a record.
 
