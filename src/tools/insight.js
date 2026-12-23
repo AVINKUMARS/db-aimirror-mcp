@@ -57,6 +57,24 @@ const CHECKS = {
     SELECT schemaname AS schema, relname AS table, seq_scan AS full_scans, coalesce(idx_scan, 0) AS index_scans, n_live_tup AS rows
     FROM pg_stat_user_tables WHERE n_live_tup > 10000 AND seq_scan > 100 AND seq_scan > coalesce(idx_scan, 0)
     ORDER BY seq_tup_read DESC LIMIT 25`,
+  tables_never_used: `
+    SELECT schemaname AS schema, relname AS table, n_live_tup AS rows, pg_size_pretty(pg_total_relation_size(relid)) AS size
+    FROM pg_stat_user_tables WHERE seq_scan + coalesce(idx_scan, 0) = 0 AND n_tup_ins + n_tup_upd + n_tup_del = 0
+      AND pg_total_relation_size(relid) > 1048576 ORDER BY pg_total_relation_size(relid) DESC LIMIT 25`,
+  very_large_unpartitioned_tables: `
+    SELECT n.nspname AS schema, c.relname AS table, pg_size_pretty(pg_table_size(c.oid)) AS size FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE c.relkind = 'r' AND NOT c.relispartition AND ${USER_SCHEMAS} AND pg_table_size(c.oid) > 53687091200 LIMIT 25`,
+  names_that_need_quoting: `
+    SELECT n.nspname AS schema, c.relname AS table, array_agg(a.attname::text) FILTER (WHERE quote_ident(a.attname) <> a.attname) AS columns
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+    WHERE c.relkind IN ('r','p') AND ${USER_SCHEMAS} GROUP BY 1, 2
+    HAVING quote_ident(c.relname) <> c.relname OR bool_or(quote_ident(a.attname) <> a.attname) LIMIT 50`,
+  settings_to_review: `
+    SELECT name, current_setting(name) AS value FROM pg_settings WHERE
+      (name IN ('autovacuum', 'fsync', 'full_page_writes', 'track_counts') AND setting = 'off')
+      OR (name = 'shared_buffers' AND setting::bigint <= 16384)
+      OR (name = 'idle_in_transaction_session_timeout' AND setting = '0')
+      OR (name = 'max_connections' AND setting::int > 500)`,
   transaction_id_wraparound: `
     SELECT datname AS database, age(datfrozenxid) AS age FROM pg_database WHERE age(datfrozenxid) > 1000000000`,
 };
@@ -69,6 +87,10 @@ const ADVICE = {
   unused_indexes: 'Not used since statistics were last reset. Check replicas and rare jobs before dropping any.',
   tables_needing_vacuum: 'Check that autovacuum is keeping up.',
   large_tables_mostly_scanned: 'Look at the queries on these tables. An index may be missing.',
+  tables_never_used: 'Neither read nor written since statistics were last reset. Check before removing any.',
+  very_large_unpartitioned_tables: 'Over 50 GB. Partitioning can help if queries or deletions follow a date or tenant.',
+  names_that_need_quoting: 'These names only work in double quotes, a common cause of errors in generated SQL.',
+  settings_to_review: 'fsync, full_page_writes, autovacuum and track_counts should be on. shared_buffers at 128 MB is the small default. An idle_in_transaction_session_timeout stops forgotten transactions from holding locks. For many connections, use a pooler.',
   transaction_id_wraparound: 'Urgent: more than 1 billion transactions since the last freeze. Vacuum before the limit of about 2 billion.',
 };
 

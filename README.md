@@ -96,7 +96,7 @@ Both transports run simultaneously and share the same tool surface. Each session
 - `list_extensions`
 
 ### Query (5)
-- `query(sql, params?)` — execute a SQL statement (read-only unless `ALLOW_WRITE=true`)
+- `query(sql, params?, format?)` — `format` can be `csv`; execute a SQL statement (read-only unless `ALLOW_WRITE=true`)
 - `sample_rows(schema, table, limit≤1000, where?, order_by?)`
 - `row_count(schema, table, where?)`
 - `explain(sql, analyze?, verbose?, format?)`
@@ -107,8 +107,28 @@ Both transports run simultaneously and share the same tool surface. Each session
 - `check_access(schema?)` — what the current role may read and write, with warnings if it is too powerful
 - `database_doctor()` — missing keys, unindexed foreign keys, duplicate, unused and invalid indexes, vacuum, heavy scans and slow queries
 
-### Approved changes (1, requires `ALLOW_WRITE=approve`)
+### Writing better SQL (3)
+- `check_sql(sql, params?)` — valid or not, cost, expected rows and common mistakes, without running it
+- `compare_queries(sql_a, sql_b)` — do two queries return the same rows
+- `suggest_indexes(sql)` — index ideas from the plan, tested with [hypopg](https://github.com/HypoPG/hypopg) if it is installed
+
+### Data (3)
+- `profile_table(schema, table)` — empty, distinct, outlying, duplicate and badly formatted values, and freshness
+- `find_personal_data(schema)` — columns that probably hold personal data
+- `relationships(schema, diagram?, check_missing?)` — declared and likely links, a Mermaid diagram and broken references
+
+### Operations (4)
+- `live_activity()` — running and blocked queries, connections, replicas and largest tables
+- `check_migration(sql)` — data loss and locking risks, with safer alternatives
+- `schema_snapshot(schema, compare_with?)` — find differences between two databases
+- `agent_role_sql(role, tables[])` — SQL for a limited role that hides tables and columns. A person runs it, and PostgreSQL enforces it
+
+### Your own knowledge (3, requires `KNOWLEDGE_FILE`)
+- `business_knowledge(search?)`, `run_saved_query(name, params?)`, `run_quality_rules()` — see [the example file](examples/knowledge.json)
+
+### Approved changes (2, requires `ALLOW_WRITE=approve`)
 - `change_with_approval(sql, params?, reason)` — previews one statement, asks a person, then commits
+- `cancel_query(pid, reason)` — cancels one running query after a person agrees
 
 ### Mutation (7, requires `ALLOW_WRITE=true`)
 - `execute(sql, params?)` — execute any SQL, returns rowCount + RETURNING rows
@@ -174,6 +194,11 @@ Note the URL ends in `/mcp` (Streamable HTTP), not `/sse`. Antigravity will not 
 | `ALLOW_WRITE` | `false` | `false`: read-only. `approve`: a person confirms every change. `true`: all write tools and `apply_migration` |
 | `MASK_PII` | `false` | Set to `true` to hide common personal identifiers in results, errors and the audit log |
 | `MAX_QUERY_COST` | _no limit_ | Block reads with a higher estimated planner cost |
+| `MAX_ROWS` | _no limit_ | Most rows `query` returns. Not applied when `ALLOW_WRITE=true` |
+| `RATE_LIMIT_PER_MINUTE` | _no limit_ | Most tool calls per minute, for all sessions together |
+| `ACCESS_EXPIRES_AT` | _never_ | Refuse all calls after this time, e.g. `2027-01-31T18:00:00Z` |
+| `STOP_FILE` | _off_ | Refuse all calls while a file exists at this path: an emergency stop |
+| `KNOWLEDGE_FILE` | _off_ | JSON file with your glossary, metrics, saved queries and quality rules |
 | `AUDIT_LOG` | _off_ | `stderr`, or a file path that receives one JSON object per call |
 | `PUBLIC_BASE_URL` | _derived_ | Public URL used in the SSE endpoint event |
 | `PORT` | `3000` |  |

@@ -1,5 +1,17 @@
 import { z } from 'zod';
-import { checkCost } from '../safety/cost.js';
+import { ALLOW_WRITE, MAX_ROWS, readOnlyLimited } from '../db.js';
+import { checkCost, stripComments } from '../safety/cost.js';
+import { describeError } from '../toolkit/common.js';
+
+const csvCell = (v) => {
+  if (v === null || v === undefined) return '';
+  let s = v instanceof Date ? v.toISOString() : typeof v === 'object' ? JSON.stringify(v) : String(v);
+  // Stop spreadsheets from running a stored value as a formula.
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+const toCsv = (r) => [r.fields.map((f) => csvCell(f.name)), ...r.rows.map((row) => r.fields.map((f) => csvCell(row[f.name])))]
+  .map((line) => line.join(',')).join('\n');
 
 function ok(data) {
   return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
@@ -20,19 +32,23 @@ export function register(mcp, db) {
     {
       sql: z.string().describe('The SQL statement to execute.'),
       params: z.array(z.any()).optional().describe('Optional positional parameters for $1, $2, ...'),
+      format: z.enum(['json', 'csv']).optional().default('json').describe('csv opens in Excel.'),
     },
-    async ({ sql, params }) => {
+    async ({ sql, params, format }) => {
       try {
         await checkCost(sql, params);
-        const r = await db.query(sql, params || []);
+        const limited = MAX_ROWS && !ALLOW_WRITE && /^\(*\s*(select|with|values|table)\b/i.test(stripComments(sql));
+        const r = limited ? await readOnlyLimited(sql, params, MAX_ROWS) : await db.query(sql, params || []);
+        if (format === 'csv' && r.fields) return { content: [{ type: 'text', text: toCsv(r) }, ...(r.truncated ? [{ type: 'text', text: `Only the first ${MAX_ROWS} rows are shown.` }] : [])] };
         return ok({
           command: r.command,
           rowCount: r.rowCount,
+          truncated: r.truncated ? `Only the first ${MAX_ROWS} rows are shown.` : undefined,
           rows: r.rows,
           fields: r.fields?.map((f) => ({ name: f.name, dataTypeID: f.dataTypeID })),
         });
       } catch (e) {
-        return err(`query failed: ${e.message}`);
+        return err(`query failed: ${await describeError(e)}`);
       }
     },
   );

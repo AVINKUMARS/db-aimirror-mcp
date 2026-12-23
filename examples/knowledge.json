@@ -1,0 +1,28 @@
+{
+  "glossary": [
+    {
+      "term": "active customer",
+      "meaning": "A customer with at least one paid order in the last 90 days"
+    }
+  ],
+  "metrics": [
+    {
+      "name": "revenue_by_month",
+      "description": "Paid orders only, in the store's currency",
+      "sql": "SELECT date_trunc('month', created_at) AS month, sum(amount) AS revenue FROM orders WHERE status = 'paid' AND created_at >= $1 GROUP BY 1 ORDER BY 1"
+    }
+  ],
+  "queries": [
+    {
+      "name": "customer_orders",
+      "description": "All orders of one customer",
+      "sql": "SELECT * FROM orders WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 100"
+    }
+  ],
+  "rules": [
+    {
+      "name": "paid orders have an amount",
+      "sql": "SELECT id FROM orders WHERE status = 'paid' AND amount <= 0"
+    }
+  ]
+}

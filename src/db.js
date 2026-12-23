@@ -36,6 +36,30 @@ export async function readOnlyQuery(text, params) {
   }
 }
 
+export const MAX_ROWS = Number(process.env.MAX_ROWS || 0);
+
+// Like readOnlyQuery, but fetches at most `limit` rows through a cursor, so a
+// huge result is never loaded into memory. Only for statements that return rows.
+export async function readOnlyLimited(text, params, limit) {
+  const client = await pool.connect();
+  let broken;
+  try {
+    await client.query('BEGIN READ ONLY');
+    await client.query({ text: `DECLARE warden_cursor NO SCROLL CURSOR FOR ${text}`, values: params || [], queryMode: 'extended' });
+    const r = await client.query(`FETCH ${limit + 1} FROM warden_cursor`);
+    const truncated = r.rows.length > limit;
+    if (truncated) r.rows.length = limit;
+    return { command: 'SELECT', rows: r.rows, rowCount: r.rows.length, fields: r.fields, truncated };
+  } finally {
+    try {
+      await client.query('ROLLBACK');
+    } catch (e) {
+      broken = e;
+    }
+    client.release(broken);
+  }
+}
+
 export default {
   query: ALLOW_WRITE ? (text, params) => pool.query(text, params) : readOnlyQuery,
   _pool: pool,

@@ -1,8 +1,7 @@
 import { z } from 'zod';
-import { ElicitResultSchema } from '@modelcontextprotocol/sdk/types.js';
+import { askPerson, canAsk } from '../safety/ask.js';
 import { stripComments } from '../safety/cost.js';
 
-const APPROVAL_TIMEOUT_MS = 5 * 60_000;
 const SAMPLE_ROWS = 5;
 
 const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] });
@@ -41,7 +40,7 @@ export function register(mcp, pool) {
       if (/^\s*(begin|start|commit|end|rollback|abort|savepoint|release|prepare|set|reset|discard)\b/i.test(stripComments(sql))) {
         return err('change_with_approval: transaction and session commands are not allowed.');
       }
-      if (!mcp.server.getClientCapabilities()?.elicitation) {
+      if (!canAsk(mcp)) {
         return err('change_with_approval: this MCP client cannot ask a person for approval (no elicitation support), so nothing was changed.');
       }
       let preview;
@@ -59,24 +58,12 @@ export function register(mcp, pool) {
         `Effect: ${preview.command ?? 'statement'}, ${preview.rowCount ?? 0} row(s) affected.`,
         preview.rows?.length ? `First rows: ${JSON.stringify(preview.rows.slice(0, SAMPLE_ROWS))}` : '',
       ].filter(Boolean).join('\n\n');
-      let answer;
       try {
-        answer = await extra.sendRequest({
-          method: 'elicitation/create',
-          params: {
-            message,
-            requestedSchema: {
-              type: 'object',
-              properties: { approve: { type: 'boolean', title: 'Make this change', default: false } },
-              required: ['approve'],
-            },
-          },
-        }, ElicitResultSchema, { timeout: APPROVAL_TIMEOUT_MS });
+        if (!await askPerson(extra, message, 'Make this change')) {
+          return err('change_with_approval: the person did not approve, so nothing was changed. Do not retry unless they ask.');
+        }
       } catch (e) {
         return err(`change_with_approval: no approval was received, so nothing was changed: ${e.message}`);
-      }
-      if (answer.action !== 'accept' || answer.content?.approve !== true) {
-        return err('change_with_approval: the person did not approve, so nothing was changed. Do not retry unless they ask.');
       }
 
       try {

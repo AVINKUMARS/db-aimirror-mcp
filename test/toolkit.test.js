@@ -1,0 +1,202 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import pg from 'pg';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { reviewMigration } from '../src/toolkit/operations.js';
+import { lint } from '../src/toolkit/sql.js';
+
+const DATABASE_URL = process.env.TEST_DATABASE_URL;
+const admin = new pg.Client({ connectionString: DATABASE_URL });
+const open = [];
+
+async function connect(env = {}, onApproval) {
+  const client = new Client({ name: 'test', version: '1.0.0' }, { capabilities: onApproval ? { elicitation: {} } : {} });
+  if (onApproval) client.setRequestHandler(ElicitRequestSchema, onApproval);
+  await client.connect(new StdioClientTransport({
+    command: process.execPath, args: ['src/server.js', '--stdio'], stderr: 'ignore',
+    env: { ...process.env, ALLOW_WRITE: '', DATABASE_URL, ...env },
+  }));
+  open.push(client);
+  return async (name, args = {}) => {
+    const r = await client.callTool({ name, arguments: args });
+    let json;
+    try { json = JSON.parse(r.content[0].text); } catch {}
+    return { ...r, text: r.content[0].text, json };
+  };
+}
+
+let call;
+before(async () => {
+  await admin.connect();
+  await admin.query(`DROP SCHEMA IF EXISTS mcp_kit CASCADE; DROP SCHEMA IF EXISTS mcp_kit2 CASCADE; CREATE SCHEMA mcp_kit; CREATE SCHEMA mcp_kit2;
+    CREATE TABLE mcp_kit.customers (id serial PRIMARY KEY, email text, city text, score numeric, contact text, meta jsonb, spot point, created_at timestamptz DEFAULT '2026-01-02');
+    INSERT INTO mcp_kit.customers (email, city, score, contact) SELECT 'user' || g || '@example.com', 'Chennai', 10 + g % 3, NULL FROM generate_series(1, 200) g;
+    INSERT INTO mcp_kit.customers (email, city, score) VALUES ('broken', 'Chennai', 100000), ('broken', 'Chennai', 100000);
+    CREATE TABLE mcp_kit.orders (id serial PRIMARY KEY, customer_id int, amount numeric, status text);
+    INSERT INTO mcp_kit.orders (customer_id, amount, status) SELECT 1 + g % 200, g, CASE WHEN g % 1000 = 0 THEN 'refund' ELSE 'paid' END FROM generate_series(1, 20000) g;
+    INSERT INTO mcp_kit.orders (customer_id, amount, status) VALUES (99999, 1, 'paid');
+    CREATE TABLE mcp_kit.empty_one (id int PRIMARY KEY, note text);
+    CREATE TABLE mcp_kit2.empty_one (id int PRIMARY KEY, note varchar(9)); CREATE TABLE mcp_kit2.customers (LIKE mcp_kit.customers);
+    ANALYZE;`);
+  call = await connect();
+});
+after(async () => {
+  for (const c of open) await c.close();
+  await admin.query('DROP SCHEMA IF EXISTS mcp_kit CASCADE; DROP SCHEMA IF EXISTS mcp_kit2 CASCADE');
+  await admin.query('DROP OWNED BY kit_agent; DROP ROLE kit_agent').catch(() => {});
+  await admin.end();
+});
+
+test('check_sql validates without running, and explains errors', async () => {
+  assert.equal((await call('check_sql', { sql: 'SELECT id FROM mcp_kit.orders WHERE id = 1' })).json.valid, true);
+  const bad = (await call('check_sql', { sql: 'SELECT * FROM mcp_kit.custmers' })).json;
+  assert.equal(bad.valid, false);
+  assert.match(bad.error, /mcp_kit\.customers/);
+  const slow = Date.now();
+  assert.ok((await call('check_sql', { sql: 'SELECT pg_sleep(5)' })).json.valid);
+  assert.ok(Date.now() - slow < 2000);
+});
+
+test('lint finds common mistakes and ignores text inside strings', () => {
+  assert.match(lint('SELECT a FROM t WHERE b = NULL').join(), /IS NULL/);
+  assert.match(lint('SELECT a FROM t WHERE a NOT IN (SELECT b FROM u)').join(), /NOT EXISTS/);
+  assert.match(lint('SELECT sum(o.x) FROM a JOIN b USING (i) JOIN o USING (j)').join(), /more than once/);
+  assert.deepEqual(lint("SELECT a FROM t WHERE b = 'x = NULL limit select *'"), []);
+});
+
+test('compare_queries', async () => {
+  const a = 'SELECT id, amount FROM mcp_kit.orders WHERE id <= 5';
+  assert.equal((await call('compare_queries', { sql_a: a, sql_b: 'SELECT id, amount FROM mcp_kit.orders WHERE id < 6; ' })).json.same, true);
+  const diff = (await call('compare_queries', { sql_a: a, sql_b: 'SELECT id, amount FROM mcp_kit.orders WHERE id <= 4' })).json;
+  assert.deepEqual([diff.same, diff.only_in_a, diff.only_in_b], [false, '1', '0']);
+  assert.equal((await call('compare_queries', { sql_a: 'SELECT 1 UNION ALL SELECT 1', sql_b: 'SELECT 1' })).json.same, false, 'duplicates count');
+});
+
+test('suggest_indexes', async () => {
+  const r = (await call('suggest_indexes', { sql: "SELECT * FROM mcp_kit.orders WHERE status = 'refund' AND amount > 10" })).json;
+  assert.match(r.suggestions[0].statement, /ON "mcp_kit"\."orders" \("status", "amount"\)/);
+  const { rows: [hypo] } = await admin.query("SELECT count(*)::int AS n FROM pg_extension WHERE extname = 'hypopg'");
+  if (hypo.n) assert.ok(r.suggestions[0].tested.cost_with_index < r.suggestions[0].tested.cost_before);
+  assert.equal((await admin.query("SELECT count(*)::int AS n FROM pg_indexes WHERE schemaname = 'mcp_kit' AND tablename = 'orders'")).rows[0].n, 1);
+});
+
+test('profile_table finds the planted problems', async () => {
+  const { json, text } = await call('profile_table', { schema: 'mcp_kit', table: 'customers' });
+  assert.ok(json, text);
+  const issues = json.issues.join('\n');
+  assert.match(issues, /contact is always empty/);
+  assert.match(issues, /city has the same value in every row/);
+  assert.match(issues, /score has 2 values more than 5 standard deviations/);
+  assert.match(issues, /email looks like email, but 2 values do not match/);
+  assert.match(issues, /1 rows repeat another row/);
+  assert.deepEqual(json.columns.find((c) => c.name === 'email').personal_data, ['email']);
+  assert.ok(!(await call('profile_table', { schema: 'mcp_kit', table: 'empty_one' })).isError);
+  assert.ok((await call('profile_table', { schema: 'mcp_kit', table: 'nope' })).isError);
+});
+
+test('find_personal_data names columns without returning values', async () => {
+  const r = await call('find_personal_data', { schema: 'mcp_kit' });
+  assert.ok(r.json.columns.some((c) => c.table === 'customers' && c.column === 'email'));
+  assert.doesNotMatch(r.text, /example\.com/);
+});
+
+test('relationships finds undeclared links and broken references', async () => {
+  const r = (await call('relationships', { schema: 'mcp_kit', diagram: true, check_missing: true })).json;
+  const link = r.likely_but_not_declared.find((l) => l.table === 'orders');
+  assert.deepEqual([link.column, link.ref_table, link.missing_references], ['customer_id', 'customers', '1']);
+  assert.match(r.mermaid, /customers \|\|\.\.o\{ orders/);
+});
+
+test('check_migration flags risky statements only', async () => {
+  const levels = (sql) => reviewMigration(sql).findings.filter((f) => f.statement).map((f) => f.level);
+  const risky = {
+    'DROP TABLE a': 'danger', 'DELETE FROM a': 'danger', 'ALTER TABLE a DROP COLUMN b': 'danger', 'ALTER TABLE a ALTER COLUMN b TYPE bigint': 'danger',
+    'VACUUM FULL a': 'danger', 'CREATE INDEX i ON a (b)': 'warning', 'ALTER TABLE a ADD COLUMN b int NOT NULL': 'warning', 'ALTER TABLE a ALTER COLUMN b SET NOT NULL': 'warning',
+    'ALTER TABLE a ADD CONSTRAINT c FOREIGN KEY (x) REFERENCES b (id)': 'warning', 'ALTER TABLE a ADD PRIMARY KEY (id)': 'warning', 'ALTER TABLE a RENAME COLUMN b TO c': 'warning',
+    'ALTER TABLE a ADD COLUMN b uuid DEFAULT gen_random_uuid()': 'warning',
+  };
+  for (const [sql, level] of Object.entries(risky)) assert.deepEqual(levels(sql), [level], sql);
+  for (const sql of ['CREATE TABLE a (id int PRIMARY KEY, b text NOT NULL)', 'ALTER TABLE a ADD COLUMN b int NOT NULL DEFAULT 0', 'ALTER TABLE a ADD COLUMN b text',
+    'DELETE FROM a WHERE id = 1', "INSERT INTO a VALUES ('DROP TABLE a; DELETE FROM b')", 'ALTER TABLE a ADD CONSTRAINT c CHECK (x > 0) NOT VALID', '-- DROP TABLE a\nSELECT 1']) assert.deepEqual(levels(sql), [], sql);
+  const r = (await call('check_migration', { sql: 'CREATE INDEX i ON mcp_kit.orders (status)' })).json;
+  assert.equal(r.findings[0].table_rows, '20001');
+});
+
+test('schema_snapshot compares two schemas', async () => {
+  const other = (await call('schema_snapshot', { schema: 'mcp_kit2' })).json.objects;
+  const r = (await call('schema_snapshot', { schema: 'mcp_kit', compare_with: other })).json;
+  assert.deepEqual([r.same, r.only_here, r.only_there, r.different], [false, ['orders'], [], ['customers', 'empty_one']]);
+  const self = (await call('schema_snapshot', { schema: 'mcp_kit' })).json.objects;
+  assert.equal((await call('schema_snapshot', { schema: 'mcp_kit', compare_with: self })).json.same, true);
+});
+
+test('agent_role_sql creates a role that PostgreSQL really limits', async () => {
+  const { json } = await call('agent_role_sql', { role: 'kit_agent', tables: [{ schema: 'mcp_kit', table: 'customers', hide_columns: ['email'] }] });
+  await admin.query(json.sql);
+  await admin.query("ALTER ROLE kit_agent PASSWORD 'kit'");
+  const url = new URL(DATABASE_URL);
+  url.username = 'kit_agent'; url.password = 'kit';
+  const agent = await connect({ DATABASE_URL: url.href });
+  assert.ok(!(await agent('query', { sql: 'SELECT id, city FROM mcp_kit.customers LIMIT 1' })).isError);
+  for (const sql of ['SELECT email FROM mcp_kit.customers', 'SELECT * FROM mcp_kit.customers', 'SELECT * FROM mcp_kit.orders', "SELECT query_to_xml('SELECT email FROM mcp_kit.customers', true, true, '')", 'SELECT c FROM mcp_kit.customers c']) {
+    assert.match((await agent('query', { sql })).text, /permission denied/, sql);
+  }
+  assert.ok((await call('agent_role_sql', { role: 'x', tables: [{ schema: 'mcp_kit', table: 'customers', hide_columns: ['typo'] }] })).isError);
+});
+
+test('live_activity, and cancel_query only after approval', async () => {
+  assert.ok((await call('live_activity')).json.connections.used >= 1);
+  const victim = new pg.Client({ connectionString: DATABASE_URL });
+  await victim.connect();
+  const { rows: [{ pid }] } = await victim.query('SELECT pg_backend_pid() AS pid');
+  let ended = false;
+  const running = victim.query('SELECT pg_sleep(30)').catch((e) => { ended = true; return e; });
+  const no = await connect({ ALLOW_WRITE: 'approve' }, () => ({ action: 'decline' }));
+  assert.ok((await no('cancel_query', { pid, reason: 'test' })).isError);
+  assert.equal(ended, false);
+  const yes = await connect({ ALLOW_WRITE: 'approve' }, () => ({ action: 'accept', content: { approve: true } }));
+  assert.equal((await yes('cancel_query', { pid, reason: 'test' })).json.cancelled, true);
+  assert.match((await running).message, /cancel/);
+  await victim.end();
+});
+
+test('knowledge file: glossary, saved queries and quality rules', async () => {
+  const file = join(await mkdtemp(join(tmpdir(), 'k-')), 'k.json');
+  await writeFile(file, JSON.stringify({
+    glossary: [{ term: 'GMV', meaning: 'Total of paid orders' }],
+    metrics: [{ name: 'gmv', sql: "SELECT sum(amount) AS gmv FROM mcp_kit.orders WHERE status = $1" }],
+    rules: [{ name: 'orders have customers', sql: 'SELECT 1 FROM mcp_kit.orders o WHERE NOT EXISTS (SELECT 1 FROM mcp_kit.customers c WHERE c.id = o.customer_id);' }, { name: 'positive', sql: 'SELECT 1 FROM mcp_kit.orders WHERE amount <= 0' }],
+  }));
+  const k = await connect({ KNOWLEDGE_FILE: file });
+  assert.equal((await k('business_knowledge', { search: 'gmv' })).json.metrics.length, 1);
+  assert.ok(Number((await k('run_saved_query', { name: 'gmv', params: ['paid'] })).json.rows[0].gmv) > 0);
+  assert.deepEqual((await k('run_quality_rules')).json.results.map((r) => [r.passed, r.bad_rows]), [[false, '1'], [true, '0']]);
+});
+
+test('MAX_ROWS and csv', async () => {
+  const c = await connect({ MAX_ROWS: '3' });
+  const r = (await c('query', { sql: 'SELECT id FROM mcp_kit.orders WHERE id > $1 ORDER BY id', params: [10] })).json;
+  assert.deepEqual([r.rows.map((x) => x.id), Boolean(r.truncated)], [[11, 12, 13], true]);
+  assert.equal((await c('query', { sql: 'SHOW server_version' })).json.rows.length, 1);
+  assert.ok((await c('query', { sql: 'SELECT 1; DROP TABLE mcp_kit.orders' })).isError);
+  assert.equal((await call('query', { sql: `SELECT 1 AS a, 'x,"y"' AS b, '=1+1' AS c, -5 AS d, NULL AS e`, format: 'csv' })).text, `a,b,c,d,e\n1,"x,""y""",'=1+1,-5,`);
+});
+
+test('rate limit, expiry and stop file', async () => {
+  const q = ['query', { sql: 'SELECT 1' }];
+  const limited = await connect({ RATE_LIMIT_PER_MINUTE: '2' });
+  assert.deepEqual([(await limited(...q)).isError, (await limited(...q)).isError, (await limited(...q)).isError], [undefined, undefined, true]);
+  assert.match((await (await connect({ ACCESS_EXPIRES_AT: '2020-01-01T00:00:00Z' }))(...q)).text, /expired/);
+  const file = join(await mkdtemp(join(tmpdir(), 's-')), 'stop');
+  const c = await connect({ STOP_FILE: file });
+  assert.ok(!(await c(...q)).isError);
+  await writeFile(file, '');
+  assert.match((await c(...q)).text, /stopped/);
+  await rm(file);
+  assert.ok(!(await c(...q)).isError);
+});
