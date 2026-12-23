@@ -59,7 +59,7 @@ export function register(mcp, pool) {
         preview.rows?.length ? `First rows: ${JSON.stringify(preview.rows.slice(0, SAMPLE_ROWS))}` : '',
       ].filter(Boolean).join('\n\n');
       try {
-        if (!await askPerson(extra, message, 'Make this change')) {
+        if (!await askPerson(mcp, extra, message, 'Make this change')) {
           return err('change_with_approval: the person did not approve, so nothing was changed. Do not retry unless they ask.');
         }
       } catch (e) {

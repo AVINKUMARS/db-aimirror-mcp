@@ -7,11 +7,11 @@
     "url": "https://github.com/scalingwolf/postgres-warden-mcp",
     "source": "github"
   },
-  "version": "3.1.0",
+  "version": "3.2.0",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/scalingwolf/postgres-warden-mcp:3.1.0",
+      "identifier": "ghcr.io/scalingwolf/postgres-warden-mcp:3.2.0",
       "runtimeHint": "docker",
       "transport": {
         "type": "stdio"
@@ -59,6 +59,21 @@
         {
           "name": "AUDIT_LOG",
           "description": "\"stderr\" or a file path: records every tool call"
+        },
+        {
+          "name": "MAX_ROWS",
+          "description": "Most rows a query returns",
+          "format": "number"
+        },
+        {
+          "name": "RATE_LIMIT_PER_MINUTE",
+          "description": "Most tool calls per minute",
+          "format": "number"
+        },
+        {
+          "name": "ACCESS_EXPIRES_AT",
+          "description": "Refuse all calls after this time, e.g. 2027-01-31T18:00:00Z",
+          "format": "string"
         }
       ]
     }

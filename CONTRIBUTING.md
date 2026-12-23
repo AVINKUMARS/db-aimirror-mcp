@@ -13,4 +13,6 @@ Bug reports, documentation fixes and new tools are welcome.
 
 4. Open a pull request that explains what changed and why.
 
+Looking for something to do? [The roadmap](docs/roadmap.md) lists open ideas, and [docs/extending.md](docs/extending.md) explains how to add most of them without changing the core.
+
 New tools that modify data must only be registered when `ALLOW_WRITE=true`, and need a test showing they are absent in read-only mode.
