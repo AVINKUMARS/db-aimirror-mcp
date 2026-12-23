@@ -7,11 +7,11 @@
     "url": "https://github.com/scalingwolf/postgres-warden-mcp",
     "source": "github"
   },
-  "version": "3.0.1",
+  "version": "3.1.0",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/scalingwolf/postgres-warden-mcp:3.0.1",
+      "identifier": "ghcr.io/scalingwolf/postgres-warden-mcp:3.1.0",
       "runtimeHint": "docker",
       "transport": {
         "type": "stdio"
