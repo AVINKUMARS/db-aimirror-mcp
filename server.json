@@ -1,0 +1,56 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.scalingwolf/postgres-warden-mcp",
+  "title": "Postgres Warden MCP",
+  "description": "Self-hosted PostgreSQL and Supabase server: inspect, query and migrate. Read-only by default.",
+  "repository": {
+    "url": "https://github.com/scalingwolf/postgres-warden-mcp",
+    "source": "github"
+  },
+  "version": "3.0.1",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "postgres-warden-mcp",
+      "version": "3.0.1",
+      "transport": {
+        "type": "streamable-http",
+        "url": "http://localhost:3000/mcp",
+        "headers": [
+          {
+            "name": "x-api-key",
+            "description": "The same value as MCP_API_KEY",
+            "isRequired": true,
+            "isSecret": true
+          }
+        ]
+      },
+      "environmentVariables": [
+        {
+          "name": "DATABASE_URL",
+          "description": "PostgreSQL connection string",
+          "isRequired": true,
+          "isSecret": true
+        },
+        {
+          "name": "MCP_API_KEY",
+          "description": "Key that clients must send in the x-api-key header",
+          "isRequired": true,
+          "isSecret": true
+        },
+        {
+          "name": "ALLOW_WRITE",
+          "description": "Set to true to enable the write and migration tools",
+          "format": "boolean",
+          "default": "false"
+        },
+        {
+          "name": "STATEMENT_TIMEOUT_MS",
+          "description": "Per-statement timeout in milliseconds",
+          "format": "number",
+          "default": "30000"
+        }
+      ]
+    }
+  ]
+}

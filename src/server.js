@@ -1,7 +1,9 @@
+#!/usr/bin/env node
 import 'dotenv/config';
 import express from 'express';
 import morgan from 'morgan';
 import crypto, { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -11,6 +13,8 @@ import { register as registerInspect } from './tools/inspect.js';
 import { register as registerQuery } from './tools/query.js';
 import { register as registerMutate } from './tools/mutate.js';
 import { register as registerMigrate } from './tools/migrate.js';
+
+const { version: VERSION } = createRequire(import.meta.url)('../package.json');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -46,7 +50,7 @@ function auth(req, res, next) {
 function createMcpServer() {
   const mcp = new McpServer({
     name: 'postgres-warden-mcp',
-    version: '3.0.0',
+    version: VERSION,
   });
 
   registerInspect(mcp, db);
@@ -196,7 +200,7 @@ app.all('/mcp', auth, relaxAcceptHeader, express.json(), async (req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`MCP Server v3.0.0 listening on port ${PORT}`);
+  console.log(`Postgres Warden MCP v${VERSION} listening on port ${PORT}`);
   console.log(`Mode: ${ALLOW_WRITE ? 'READ-WRITE (ALLOW_WRITE=true)' : 'read-only'}`);
   console.log('Streamable HTTP endpoint:   ALL  /mcp');
   console.log('SSE endpoint (legacy):      GET  /sse  + POST /message');

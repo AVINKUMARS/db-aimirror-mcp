@@ -6,6 +6,18 @@ A self-hosted [MCP](https://modelcontextprotocol.io) server that lets AI agents 
 
 ## Quick start
 
+With Node.js 20 or later:
+
+```bash
+export DATABASE_URL="postgres://user:password@localhost:5432/mydb"
+export MCP_API_KEY="$(openssl rand -hex 32)"
+npx postgres-warden-mcp
+```
+
+The server listens on `http://localhost:3000/mcp`. Clients send the key in the `x-api-key` header; see [Connecting clients](#connecting-clients).
+
+To run from source instead:
+
 ```bash
 git clone https://github.com/scalingwolf/postgres-warden-mcp.git
 cd postgres-warden-mcp
