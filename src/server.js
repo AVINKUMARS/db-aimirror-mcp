@@ -21,6 +21,9 @@ import { register as registerSql } from './toolkit/sql.js';
 import { register as registerData } from './toolkit/data.js';
 import { register as registerOperations } from './toolkit/operations.js';
 import { register as registerKnowledge } from './toolkit/knowledge.js';
+import { loadExtensions } from './core/extensions.js';
+import { loadPacks } from './core/packs.js';
+import { register as registerAdded } from './core/tools.js';
 
 const { version: VERSION } = createRequire(import.meta.url)('../package.json');
 
@@ -71,6 +74,7 @@ function createMcpServer() {
   registerData(mcp);
   registerOperations(mcp, { approvals: APPROVE_WRITE });
   registerKnowledge(mcp);
+  registerAdded(mcp);
   if (ALLOW_WRITE) registerMutate(mcp, db, pool);
   if (APPROVE_WRITE) registerApprove(mcp, pool);
   registerMigrate(mcp, db, { allowWrites: ALLOW_WRITE });
@@ -242,6 +246,15 @@ async function startStdio() {
 
 if (!process.env.DATABASE_URL) {
   console.error('DATABASE_URL is required');
+  process.exit(1);
+}
+
+try {
+  loadPacks();
+  await loadExtensions();
+  createMcpServer(); // reports a bad tool definition now, not when someone connects
+} catch (e) {
+  console.error(e.message);
   process.exit(1);
 }
 

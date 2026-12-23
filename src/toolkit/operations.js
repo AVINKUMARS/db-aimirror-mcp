@@ -165,7 +165,7 @@ export function register(mcp, { approvals }) {
           WHERE pid = $1 AND state = 'active' AND backend_type = 'client backend'`, [pid]);
         const [q] = await find();
         if (!q) return err(`cancel_query: no running query has pid ${pid}.`);
-        const yes = await askPerson(extra, `An AI agent wants to cancel a running query.\n\nReason given by the agent: ${reason}\n\nRole: ${q.role}, application: ${q.application_name || 'unknown'}, started: ${q.started}\n\n${q.query.slice(0, 1000)}`, 'Cancel this query');
+        const yes = await askPerson(mcp, extra, `An AI agent wants to cancel a running query.\n\nReason given by the agent: ${reason}\n\nRole: ${q.role}, application: ${q.application_name || 'unknown'}, started: ${q.started}\n\n${q.query.slice(0, 1000)}`, 'Cancel this query');
         if (!yes) return err('cancel_query: the person did not approve, so nothing was cancelled.');
         const [now] = await find();
         if (now?.started !== q.started) return err('cancel_query: that query has already finished, so nothing was cancelled.');

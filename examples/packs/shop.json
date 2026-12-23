@@ -1,0 +1,22 @@
+{
+  "packVersion": 1,
+  "name": "shop",
+  "description": "Example tools for an online shop. No code needed.",
+  "tools": [
+    {
+      "name": "top_customers",
+      "description": "Customers who spent the most since a date.",
+      "params": {
+        "since": { "type": "date", "description": "YYYY-MM-DD" },
+        "how_many": { "type": "integer", "default": 10 }
+      },
+      "sql": "SELECT customer_id, sum(amount) AS spent FROM orders WHERE created_at >= :since::date AND status = 'paid' GROUP BY 1 ORDER BY 2 DESC LIMIT least(:how_many, 100)"
+    },
+    {
+      "name": "orders_by_status",
+      "description": "Number of orders per status, optionally for one customer.",
+      "params": { "customer_id": { "type": "integer", "required": false } },
+      "sql": "SELECT status, count(*) AS orders FROM orders WHERE :customer_id::int IS NULL OR customer_id = :customer_id::int GROUP BY 1 ORDER BY 2 DESC"
+    }
+  ]
+}

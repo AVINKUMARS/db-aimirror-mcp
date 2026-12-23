@@ -199,6 +199,8 @@ Note the URL ends in `/mcp` (Streamable HTTP), not `/sse`. Antigravity will not 
 | `ACCESS_EXPIRES_AT` | _never_ | Refuse all calls after this time, e.g. `2027-01-31T18:00:00Z` |
 | `STOP_FILE` | _off_ | Refuse all calls while a file exists at this path: an emergency stop |
 | `KNOWLEDGE_FILE` | _off_ | JSON file with your glossary, metrics, saved queries and quality rules |
+| `PACKS` | _none_ | JSON tool packs, separated by commas. See [docs/extending.md](docs/extending.md) |
+| `EXTENSIONS` | _none_ | JavaScript extensions, separated by commas. They run with full trust |
 | `AUDIT_LOG` | _off_ | `stderr`, or a file path that receives one JSON object per call |
 | `PUBLIC_BASE_URL` | _derived_ | Public URL used in the SSE endpoint event |
 | `PORT` | `3000` |  |
@@ -214,6 +216,10 @@ docker run -p 3000:3000 --env-file .env postgres-warden-mcp
 ```
 
 Any Docker host works, including Coolify.
+
+## Extend it
+
+Add tools with a JSON file and no code, or connect other databases, chat approvals and logs with a small JavaScript file. Every addition goes through the same limits, masking, approval and audit log. See [docs/extending.md](docs/extending.md), and [the roadmap](docs/roadmap.md) for ideas that need someone.
 
 ## Contributing
 
