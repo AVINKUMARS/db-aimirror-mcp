@@ -31,8 +31,12 @@
         },
         {
           "name": "ALLOW_WRITE",
-          "description": "Set to true to enable the write and migration tools",
-          "format": "boolean",
+          "description": "false: read-only. approve: a person confirms every change. true: all write tools",
+          "choices": [
+            "false",
+            "approve",
+            "true"
+          ],
           "default": "false"
         },
         {
@@ -40,6 +44,21 @@
           "description": "Per-statement timeout in milliseconds",
           "format": "number",
           "default": "30000"
+        },
+        {
+          "name": "MASK_PII",
+          "description": "Set to true to hide emails, phones, cards, Aadhaar, PAN and GSTIN in results",
+          "format": "boolean",
+          "default": "false"
+        },
+        {
+          "name": "MAX_QUERY_COST",
+          "description": "Block queries whose estimated planner cost is above this number",
+          "format": "number"
+        },
+        {
+          "name": "AUDIT_LOG",
+          "description": "\"stderr\" or a file path: records every tool call"
         }
       ]
     }
