@@ -1,5 +1,5 @@
 {
-  "name": "mcp-server",
+  "name": "postgres-warden-mcp",
   "version": "3.0.0",
   "description": "Self-hosted MCP server for PostgreSQL: schema inspection, queries and migrations. Read-only by default.",
   "main": "src/server.js",
@@ -31,6 +31,6 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/scalingwolf/mcp-server.git"
+    "url": "git+https://github.com/scalingwolf/postgres-warden-mcp.git"
   }
 }

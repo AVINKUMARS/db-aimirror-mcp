@@ -45,7 +45,7 @@ function auth(req, res, next) {
 
 function createMcpServer() {
   const mcp = new McpServer({
-    name: 'scalingwolf-mcp',
+    name: 'postgres-warden-mcp',
     version: '3.0.0',
   });
 
