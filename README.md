@@ -241,6 +241,7 @@ Note the URL ends in `/mcp` (Streamable HTTP), not `/sse`. Antigravity will not 
 | `MIRROR_PORT` | `3939` | Port of the mirror with stdio |
 | `MIRROR_HOST` | `127.0.0.1` | Address the mirror listens on with stdio |
 | `AUDIT_LOG` | _off_ | `stderr`, or a file path that receives one JSON object per call |
+| `SESSION_IDLE_MINUTES` | `60` | Close an HTTP session that has not been used for this long |
 | `PUBLIC_BASE_URL` | _derived_ | Public URL used in the SSE endpoint event |
 | `PORT` | `3000` |  |
 | `NODE_ENV` | `development` |  |

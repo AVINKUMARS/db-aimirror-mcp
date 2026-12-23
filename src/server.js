@@ -153,6 +153,26 @@ app.post('/message', async (req, res) => {
 // JSON body parser is scoped to /mcp so it doesn't interfere with the SSE /message stream.
 const httpTransports = new Map();
 
+// Most clients never close their session. Without this, each one stays in
+// memory until the process runs out of it.
+const IDLE_MS = Number(process.env.SESSION_IDLE_MINUTES || 60) * 60_000;
+const sessionUse = new WeakMap();
+function markUse(transport, res) {
+  const use = sessionUse.get(transport) ?? { open: 0, last: 0 };
+  sessionUse.set(transport, use);
+  use.open++;
+  res.on('close', () => { use.open--; use.last = Date.now(); });
+}
+setInterval(() => {
+  for (const [id, transport] of httpTransports) {
+    const use = sessionUse.get(transport);
+    if (use && !use.open && Date.now() - use.last > IDLE_MS) {
+      httpTransports.delete(id);
+      transport.close().catch((e) => console.error('[http] close error:', e.message));
+    }
+  }
+}, Math.min(60_000, IDLE_MS / 2)).unref();
+
 // The MCP SDK's StreamableHTTPServerTransport requires the client to send
 // `Accept: application/json, text/event-stream` exactly — otherwise it
 // returns 406 Not Acceptable. Several real clients (Antigravity, ad-hoc
@@ -205,6 +225,9 @@ app.all('/mcp', auth, relaxAcceptHeader, express.json(), async (req, res) => {
       };
       const mcp = createMcpServer();
       await mcp.server.connect(transport);
+    } else if (sessionId) {
+      // The protocol asks for 404 here, so the client starts a new session.
+      return res.status(404).json({ jsonrpc: '2.0', error: { code: -32001, message: 'Session not found' }, id: null });
     } else {
       return res.status(400).json({
         jsonrpc: '2.0',
@@ -213,6 +236,7 @@ app.all('/mcp', auth, relaxAcceptHeader, express.json(), async (req, res) => {
       });
     }
 
+    markUse(transport, res);
     await transport.handleRequest(req, res, req.body);
   } catch (e) {
     console.error('[http] error:', e);
