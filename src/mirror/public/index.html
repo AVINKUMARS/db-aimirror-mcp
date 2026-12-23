@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Mirror</title>
+<link rel="stylesheet" href="mirror.css">
+<script type="module" src="mirror.js"></script>
+</head>
+<body>
+<form id="gate" hidden>
+  <h1>AI Mirror</h1>
+  <p>Watch what AI agents do in this database, step by step.</p>
+  <label for="key">Mirror key</label>
+  <input id="key" type="password" autocomplete="off" required>
+  <p id="gate-error" role="alert"></p>
+  <button>Start watching</button>
+</form>
+
+<main id="view" hidden>
+  <section id="stage" aria-label="3D view of the database">
+    <canvas id="scene" tabindex="0" aria-label="Tables of the database, with the path of the AI. The list of steps has the same information as text. Arrow keys turn the view, plus and minus zoom."></canvas>
+    <header>
+      <h1>AI Mirror</h1>
+      <p id="now" aria-live="polite"></p>
+    </header>
+    <p id="hover" hidden></p>
+    <ul id="legend">
+      <li class="read">Reading</li><li class="change">Changing</li><li class="waiting">Waiting for a person</li><li class="stopped">Stopped</li>
+    </ul>
+    <div id="transport">
+      <button id="play" type="button">Replay</button>
+      <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Step">
+      <button id="live" type="button" aria-pressed="true">Live</button>
+    </div>
+  </section>
+  <aside aria-label="Steps">
+    <div id="aside-head">
+      <h2>Steps</h2>
+      <select id="who" aria-label="Which agent"><option value="">All agents</option></select>
+    </div>
+    <p id="note">The reasons are what the AI says about each step. Its private reasoning is not visible to this server.</p>
+    <ol id="steps"></ol>
+    <p id="empty">No steps yet. Ask your AI agent a question about this database, and its path appears here.</p>
+  </aside>
+</main>
+</body>
+</html>

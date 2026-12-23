@@ -54,6 +54,24 @@ npm install
 npm start
 ```
 
+## The mirror
+
+Set `MIRROR=true` to watch an agent work, live and in 3D. Each table is a block, taller when it has more rows. The light is the agent. It leaves a numbered path, and you can replay it.
+
+![The mirror: tables as blocks in 3D, a numbered path between them, and the list of steps with the reason for each one](docs/images/mirror.png)
+
+Blue is reading, brown is changing, purple is waiting for a person and red was stopped.
+
+- **Client starts the server (stdio):** the link is printed in the client's log for this server. With Docker, also pass `-e MIRROR=true -e MIRROR_KEY=<your key> -e MIRROR_HOST=0.0.0.0 -p 127.0.0.1:3939:3939` and open `http://localhost:3939/mirror/`.
+- **Shared server (HTTP):** also set `MIRROR_KEY`, then open `/mirror/` on the server and enter that key. It is separate from `MCP_API_KEY`: a person who watches cannot query the database with it.
+
+What it shows, and what it does not:
+
+- The agent is asked to give a short reason for each step. That is what the agent *says*. No MCP server can see a model's private reasoning, and an agent can leave the reason out or get it wrong.
+- It shows the tool, SQL, tables, time and row count. Result rows are never sent to it, but error messages and SQL are, and they can contain values. Common personal identifiers are always masked.
+- Tables are found by reading the SQL, so a table used inside a view or function is not marked.
+- The last 500 steps are kept in memory and are gone after a restart. Use `AUDIT_LOG` for a record.
+
 ## Security
 
 - In read-only mode every statement runs in a `READ ONLY` transaction that is rolled back, and multi-statement input is rejected.
@@ -73,6 +91,7 @@ The reasoning and research behind these features is in [docs/design.md](docs/des
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | `GET` | `/health` | none | Liveness probe |
+| `GET` | `/mirror/` | `MIRROR_KEY` for its data | [The mirror](#the-mirror), with `MIRROR=true` |
 | `ALL` | `/mcp` | `x-api-key` | **Streamable HTTP** transport (preferred — Antigravity, current Claude Code) |
 | `GET` | `/sse` | `x-api-key` | **SSE** transport handshake (legacy clients) |
 | `POST` | `/message?sessionId=...` | `x-api-key` | SSE message channel |
@@ -201,6 +220,10 @@ Note the URL ends in `/mcp` (Streamable HTTP), not `/sse`. Antigravity will not 
 | `KNOWLEDGE_FILE` | _off_ | JSON file with your glossary, metrics, saved queries and quality rules |
 | `PACKS` | _none_ | JSON tool packs, separated by commas. See [docs/extending.md](docs/extending.md) |
 | `EXTENSIONS` | _none_ | JavaScript extensions, separated by commas. They run with full trust |
+| `MIRROR` | `false` | Set to `true` to turn on [the mirror](#the-mirror) |
+| `MIRROR_KEY` | _random with stdio_ | Key for watching. Required over HTTP |
+| `MIRROR_PORT` | `3939` | Port of the mirror with stdio |
+| `MIRROR_HOST` | `127.0.0.1` | Address the mirror listens on with stdio |
 | `AUDIT_LOG` | _off_ | `stderr`, or a file path that receives one JSON object per call |
 | `PUBLIC_BASE_URL` | _derived_ | Public URL used in the SSE endpoint event |
 | `PORT` | `3000` |  |

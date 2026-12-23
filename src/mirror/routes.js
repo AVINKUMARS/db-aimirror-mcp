@@ -1,0 +1,50 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import { history, live, loadGraph } from './events.js';
+
+const PUBLIC = fileURLToPath(new URL('./public/', import.meta.url));
+
+// Separate from MCP_API_KEY on purpose: a person who may watch does not get
+// a key that can query the database.
+export const mirrorKey = process.env.MIRROR_KEY || randomBytes(16).toString('hex');
+
+function allowed(req, res, next) {
+  const given = Buffer.from(String(req.headers['x-mirror-key'] ?? ''));
+  const expected = Buffer.from(mirrorKey);
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return res.status(401).json({ error: 'Wrong key' });
+  return next();
+}
+
+export function mirrorRoutes() {
+  const router = express.Router();
+  router.use((req, res, next) => {
+    res.set({
+      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'Cache-Control': 'no-store',
+    });
+    next();
+  });
+  router.get('/graph', allowed, async (_req, res) => {
+    try {
+      res.json(await loadGraph());
+    } catch (e) {
+      res.status(500).json({ error: `The tables could not be read: ${e.message}` });
+    }
+  });
+  // One JSON object per line. Read with fetch, so the key stays out of the URL.
+  router.get('/steps', allowed, (req, res) => {
+    res.set('Content-Type', 'application/x-ndjson');
+    res.set('X-Accel-Buffering', 'no');
+    const send = (step) => res.write(`${JSON.stringify(step)}\n`);
+    history().forEach(send);
+    res.write('\n');
+    live.on('step', send);
+    const beat = setInterval(() => res.write('\n'), 20_000);
+    res.on('close', () => { clearInterval(beat); live.off('step', send); });
+  });
+  router.use(express.static(PUBLIC, { index: 'index.html' }));
+  return router;
+}
