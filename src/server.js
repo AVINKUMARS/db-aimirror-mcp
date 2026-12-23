@@ -24,7 +24,8 @@ import { register as registerKnowledge } from './toolkit/knowledge.js';
 import { loadExtensions } from './core/extensions.js';
 import { loadPacks } from './core/packs.js';
 import { register as registerAdded } from './core/tools.js';
-import { MIRROR } from './mirror/events.js';
+import { MIRROR, MIRROR_RESULTS } from './mirror/events.js';
+import { register as registerShow } from './mirror/show.js';
 import { mirrorKey, mirrorRoutes } from './mirror/routes.js';
 
 const { version: VERSION } = createRequire(import.meta.url)('../package.json');
@@ -79,6 +80,7 @@ function createMcpServer() {
   registerOperations(mcp, { approvals: APPROVE_WRITE });
   registerKnowledge(mcp);
   registerAdded(mcp);
+  if (MIRROR_RESULTS) registerShow(mcp);
   if (ALLOW_WRITE) registerMutate(mcp, db, pool);
   if (APPROVE_WRITE) registerApprove(mcp, pool);
   registerMigrate(mcp, db, { allowWrites: ALLOW_WRITE });

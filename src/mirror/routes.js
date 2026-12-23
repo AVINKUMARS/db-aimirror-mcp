@@ -1,7 +1,8 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { history, live, loadGraph } from './events.js';
+import { MIRROR_RESULTS, history, live, loadGraph, tableOf } from './events.js';
+import { health, others } from './insight.js';
 
 const PUBLIC = fileURLToPath(new URL('./public/', import.meta.url));
 
@@ -35,6 +36,21 @@ export function mirrorRoutes({ connect = false } = {}) {
       res.status(500).json({ error: `The tables could not be read: ${e.message}` });
     }
   });
+  const answer = (work) => async (req, res) => {
+    try {
+      const data = await work(req);
+      if (data) res.json(data); else res.status(404).json({ error: 'That step is no longer in memory.' });
+    } catch (e) {
+      res.status(500).json({ error: `PostgreSQL said: ${e.message}` });
+    }
+  };
+  const find = (req) => history().find((s) => s.id === Number(req.params.id));
+  router.get('/health', allowed, answer(() => health()));
+  router.get('/steps/:id/others', allowed, answer((req) => {
+    const step = find(req);
+    return step && others([...new Set([...step.tables, ...(step.plan?.reads ?? []).map((r) => r.table)])]);
+  }));
+  if (MIRROR_RESULTS) router.get('/steps/:id/table', allowed, answer(async (req) => tableOf(Number(req.params.id))));
   // One JSON object per line. Read with fetch, so the key stays out of the URL.
   router.get('/steps', allowed, (req, res) => {
     res.set('Content-Type', 'application/x-ndjson');

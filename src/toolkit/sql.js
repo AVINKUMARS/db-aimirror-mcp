@@ -22,13 +22,13 @@ export function lint(sql) {
   return notes;
 }
 
-function* walk(plan) {
+export function* walk(plan) {
   yield plan;
   for (const child of plan.Plans || []) yield* walk(child);
 }
 
-async function planOf(sql) {
-  const r = await rows(`EXPLAIN (FORMAT JSON) ${sql}`);
+async function planOf(sql, params) {
+  const r = await rows(`EXPLAIN (FORMAT JSON) ${sql}`, params);
   return r[0]['QUERY PLAN'][0].Plan;
 }
 
@@ -41,6 +41,42 @@ function indexColumns(filter, columns) {
   }
   const first = [...range].find((c) => !eq.has(c));
   return [...eq, ...(first ? [first] : [])].slice(0, 4);
+}
+
+export async function indexIdeas(sql, params) {
+  const plan = await planOf(sql, params);
+  const suggestions = [];
+  for (const node of walk(plan)) {
+    if (node['Node Type'] !== 'Seq Scan' || !node.Filter) continue;
+    const [table] = await rows(`SELECT n.nspname AS schema, c.reltuples::bigint AS rows, array_agg(a.attname::text) AS columns
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0
+      WHERE c.relname = $1 AND pg_table_is_visible(c.oid) OR c.oid = to_regclass($2)
+      GROUP BY 1, 2 LIMIT 1`, [node['Relation Name'], sql.match(new RegExp(`"?\\w+"?\\."?${node['Relation Name']}"?`, 'i'))?.[0] ?? '']);
+    if (!table) continue;
+    const columns = indexColumns(node.Filter, new Set(table.columns));
+    if (!columns.length) continue;
+    suggestions.push({
+      table: `${table.schema}.${node['Relation Name']}`, table_rows: table.rows, expected_matches: node['Plan Rows'], filter: node.Filter,
+      statement: `CREATE INDEX CONCURRENTLY ON ${ident(table.schema)}.${ident(node['Relation Name'])} (${columns.map(ident).join(', ')})`,
+    });
+  }
+  const [hypo] = await rows(`SELECT quote_ident(n.nspname) AS schema FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE extname = 'hypopg'`);
+  if (hypo) {
+    for (const s of suggestions) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN READ ONLY');
+        await client.query(`SELECT * FROM ${hypo.schema}.hypopg_create_index($1)`, [s.statement.replace(' CONCURRENTLY', '')]);
+        const r = await client.query({ text: `EXPLAIN (FORMAT JSON) ${sql}`, values: params || [], queryMode: 'extended' });
+        const after = r.rows[0]['QUERY PLAN'][0].Plan['Total Cost'];
+        s.tested = { cost_before: plan['Total Cost'], cost_with_index: after, useful: after < plan['Total Cost'] * 0.9 };
+      } finally {
+        await client.query('ROLLBACK').catch(() => {});
+        client.release(true); // hypothetical indexes live as long as the connection
+      }
+    }
+  }
+  return { plan, suggestions, hypo };
 }
 
 export function register(mcp) {
@@ -90,38 +126,7 @@ export function register(mcp) {
     'Suggest indexes for one query from its plan. If the hypopg extension is installed, each suggestion is tested as a hypothetical index and the new cost is shown. Nothing is created.',
     { sql: z.string() },
     guarded('suggest_indexes', async ({ sql }) => {
-      const plan = await planOf(sql);
-      const suggestions = [];
-      for (const node of walk(plan)) {
-        if (node['Node Type'] !== 'Seq Scan' || !node.Filter) continue;
-        const [table] = await rows(`SELECT n.nspname AS schema, c.reltuples::bigint AS rows, array_agg(a.attname::text) AS columns
-          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0
-          WHERE c.relname = $1 AND pg_table_is_visible(c.oid) OR c.oid = to_regclass($2)
-          GROUP BY 1, 2 LIMIT 1`, [node['Relation Name'], sql.match(new RegExp(`"?\\w+"?\\."?${node['Relation Name']}"?`, 'i'))?.[0] ?? '']);
-        if (!table) continue;
-        const columns = indexColumns(node.Filter, new Set(table.columns));
-        if (!columns.length) continue;
-        suggestions.push({
-          table: `${table.schema}.${node['Relation Name']}`, table_rows: table.rows, expected_matches: node['Plan Rows'], filter: node.Filter,
-          statement: `CREATE INDEX CONCURRENTLY ON ${ident(table.schema)}.${ident(node['Relation Name'])} (${columns.map(ident).join(', ')})`,
-        });
-      }
-      const [hypo] = await rows(`SELECT quote_ident(n.nspname) AS schema FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE extname = 'hypopg'`);
-      if (hypo) {
-        for (const s of suggestions) {
-          const client = await pool.connect();
-          try {
-            await client.query('BEGIN READ ONLY');
-            await client.query(`SELECT * FROM ${hypo.schema}.hypopg_create_index($1)`, [s.statement.replace(' CONCURRENTLY', '')]);
-            const r = await client.query({ text: `EXPLAIN (FORMAT JSON) ${sql}`, queryMode: 'extended' });
-            const after = r.rows[0]['QUERY PLAN'][0].Plan['Total Cost'];
-            s.tested = { cost_before: plan['Total Cost'], cost_with_index: after, useful: after < plan['Total Cost'] * 0.9 };
-          } finally {
-            await client.query('ROLLBACK').catch(() => {});
-            client.release(true); // hypothetical indexes live as long as the connection
-          }
-        }
-      }
+      const { plan, suggestions, hypo } = await indexIdeas(sql);
       return ok({
         current_cost: plan['Total Cost'], suggestions,
         note: hypo ? undefined : 'Suggestions come from the filters in the plan and were not tested. Install hypopg to test them without building an index.',

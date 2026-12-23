@@ -1,6 +1,6 @@
 import { readOnlyQuery } from '../db.js';
 
-export const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] });
+export const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data) }] });
 export const err = (message) => ({ isError: true, content: [{ type: 'text', text: message }] });
 export const ident = (name) => `"${String(name).replace(/"/g, '""')}"`;
 export const trimSql = (sql) => sql.trim().replace(/;\s*$/, '');

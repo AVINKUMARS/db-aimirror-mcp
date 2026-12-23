@@ -24,11 +24,18 @@
       <h1>AI Mirror</h1>
       <p id="now" aria-live="polite"></p>
       <p id="mood" aria-live="polite"></p>
+      <button id="pop" type="button" hidden>Open the table</button>
     </header>
     <p id="hover" hidden></p>
+    <div id="under">
+    <div id="switches">
+      <label><input id="friendly" type="checkbox"> Friendly names</label>
+      <label><input id="real" type="checkbox"> Real tables instead of views</label>
+    </div>
     <ul id="legend">
       <li class="read">Reading</li><li class="change">Changing</li><li class="waiting">Needs a yes or no</li><li class="stopped">Stopped</li>
     </ul>
+    </div>
     <div id="transport">
       <button id="play" type="button">Replay</button>
       <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Step">
@@ -37,17 +44,30 @@
   </section>
   <aside aria-label="Steps">
     <div id="aside-head">
-      <h2>Steps</h2>
+      <button id="tab-steps" type="button" aria-pressed="true">Steps</button>
+      <button id="tab-health" type="button" aria-pressed="false">Health</button>
       <button id="how" type="button">Show me how</button>
-      <select id="who" aria-label="Which AI"><option value="">Every AI</option></select>
     </div>
-    <p id="note">This is what the AI tells you about each step. What it thinks privately can’t be seen from here. <span id="scope"></span></p>
-    <ol id="steps"></ol>
-    <div id="empty">
-      <p>All quiet so far. Ask your question in your AI tool, not on this page, and you’ll see it get to work here.</p>
-      <button id="how-empty" type="button">Show me how</button>
+    <div id="steps-panel">
+      <div id="note">
+        <p id="totals"></p>
+        <select id="who" aria-label="Which AI"><option value="">Every AI</option></select>
+      </div>
+      <ol id="steps"></ol>
+      <div id="empty">
+        <p>All quiet so far. Ask your question in your AI tool, not on this page, and you’ll see it get to work here.</p>
+        <button id="how-empty" type="button">Show me how</button>
+      </div>
+      <p id="foot">The words beside each number are what the AI tells you. What it thinks privately can’t be seen from here. <span id="scope"></span></p>
     </div>
+    <div id="health" hidden></div>
   </aside>
+  <dialog id="table-box" aria-labelledby="table-title">
+    <h2 id="table-title"></h2>
+    <p id="table-note"></p>
+    <div id="table-scroll" tabindex="0"><table id="table"></table></div>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
   <dialog id="help" aria-labelledby="help-title">
     <h2 id="help-title">Here’s how it works</h2>
     <p>You ask in your AI tool, like Claude Code or Cursor. This page just lets you watch.</p>

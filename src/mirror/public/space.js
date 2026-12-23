@@ -62,7 +62,7 @@ export class Camera {
 
   resize(width, height) {
     this.cx = width / 2;
-    this.cy = height * (height < 600 ? 0.6 : 0.53);
+    this.cy = height * (width < 500 ? 0.5 : height < 600 ? 0.6 : 0.53);
     this.focal = Math.min(width, height) * 1.15;
     this.update();
   }
@@ -186,14 +186,14 @@ export function draw(ctx, cam, world, scene, size) {
   labels.sort((a, b) => b.strong - a.strong || a.depth - b.depth);
   for (const { n, strong } of labels) {
     ctx.font = `${strong ? 15 : 13}px ${scene.face}`;
-    const w = ctx.measureText(n.name).width + 10;
+    const w = ctx.measureText(n.label ?? n.name).width + 10;
     const spot = { x: n.screen[0] - w / 2, y: n.bottom + n.w * n.screen[3] * 0.75, w, h: 20 };
     if (!clear(spot)) continue;
     used.push(spot);
     ctx.fillStyle = strong ? 'rgba(246,248,249,.92)' : 'rgba(223,230,234,.7)';
     ctx.fillRect(spot.x, spot.y, spot.w, spot.h);
     ctx.fillStyle = rgb(INK, strong ? 1 : 0.75);
-    ctx.fillText(n.name, n.screen[0], spot.y + 10.5);
+    ctx.fillText(n.label ?? n.name, n.screen[0], spot.y + 10.5);
   }
 }
 
