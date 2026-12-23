@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import pg from 'pg';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
@@ -105,4 +106,43 @@ test('read-write mode can write', async () => {
   const r = await rw.call('insert_row', { schema: 'mcp_test', table: 'items', values: { name: 'c' } });
   assert.ok(!r.isError, r.content[0].text);
   assert.equal(await count(), 3);
+});
+
+test('stdio mode serves the same read-only tools', async () => {
+  const client = new Client({ name: 'test', version: '1.0.0' });
+  await client.connect(new StdioClientTransport({
+    command: process.execPath,
+    args: ['src/server.js', '--stdio'],
+    env: { ...process.env, DATABASE_URL, ALLOW_WRITE: '' },
+    stderr: 'ignore',
+  }));
+  try {
+    const stdioTools = (await client.listTools()).tools.map((t) => t.name).sort();
+    const httpTools = (await ro.client.listTools()).tools.map((t) => t.name).sort();
+    assert.deepEqual(stdioTools, httpTools);
+    const read = await client.callTool({ name: 'query', arguments: { sql: 'SELECT 1 AS one' } });
+    assert.ok(!read.isError, read.content[0].text);
+    const write = await client.callTool({ name: 'query', arguments: { sql: 'DROP TABLE mcp_test.items' } });
+    assert.ok(write.isError);
+  } finally {
+    await client.close();
+  }
+});
+
+test('stdio mode writes only protocol messages to stdout and exits when stdin closes', async () => {
+  const child = spawn(process.execPath, ['src/server.js', '--stdio'], {
+    env: { ...process.env, DATABASE_URL, ALLOW_WRITE: '' },
+  });
+  let out = '';
+  child.stdout.on('data', (d) => { out += d; });
+  const exited = new Promise((resolve) => child.on('exit', resolve));
+  child.stdin.write(JSON.stringify({
+    jsonrpc: '2.0', id: 1, method: 'initialize',
+    params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } },
+  }) + '\n');
+  for (let i = 0; i < 50 && !out.includes('\n'); i++) await new Promise((r) => setTimeout(r, 100));
+  child.stdin.end();
+  assert.equal(await exited, 0);
+  const lines = out.trim().split('\n');
+  for (const line of lines) assert.equal(JSON.parse(line).jsonrpc, '2.0');
 });

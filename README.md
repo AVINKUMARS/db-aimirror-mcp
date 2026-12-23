@@ -1,12 +1,32 @@
 # Postgres Warden MCP
 
-A self-hosted [MCP](https://modelcontextprotocol.io) server that lets AI agents inspect, query and (optionally) change a PostgreSQL or Supabase database. It serves Streamable HTTP and legacy SSE.
+A self-hosted [MCP](https://modelcontextprotocol.io) server that lets AI agents inspect, query and (optionally) change a PostgreSQL or Supabase database. It runs over stdio, Streamable HTTP or legacy SSE.
 
 **Read-only by default.** Write tools are only registered when you set `ALLOW_WRITE=true`.
 
 ## Quick start
 
-With Node.js 20 or later:
+Needs Node.js 20 or later. There are two ways to run it.
+
+### Let your MCP client start it (stdio)
+
+Add this to the MCP settings of Claude Desktop, Cursor or another client:
+
+```json
+{
+  "mcpServers": {
+    "postgres": {
+      "command": "npx",
+      "args": ["-y", "postgres-warden-mcp", "--stdio"],
+      "env": {
+        "DATABASE_URL": "postgres://user:password@localhost:5432/mydb"
+      }
+    }
+  }
+}
+```
+
+### Run it as a shared server (HTTP)
 
 ```bash
 export DATABASE_URL="postgres://user:password@localhost:5432/mydb"
@@ -129,7 +149,7 @@ Note the URL ends in `/mcp` (Streamable HTTP), not `/sse`. Antigravity will not 
 | Var | Default | Notes |
 |---|---|---|
 | `DATABASE_URL` | _required_ | Postgres DSN |
-| `MCP_API_KEY` | _required_ | Bearer key for the `x-api-key` header |
+| `MCP_API_KEY` | _required for HTTP_ | Bearer key for the `x-api-key` header |
 | `ALLOW_WRITE` | `false` | Set to `true` to enable the mutation tools and `apply_migration` |
 | `PUBLIC_BASE_URL` | _derived_ | Public URL used in the SSE endpoint event |
 | `PORT` | `3000` |  |
