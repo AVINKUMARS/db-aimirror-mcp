@@ -1,5 +1,6 @@
 import { ElicitResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { registry } from '../core/registry.js';
+import { whileWaiting } from '../mirror/events.js';
 
 const TIMEOUT_MS = 5 * 60_000;
 
@@ -7,7 +8,9 @@ export const canAsk = (mcp) => Boolean(registry.approver || mcp.server.getClient
 
 // Asks a person, through an extension if one provides approvals, otherwise in
 // the MCP client. Only an explicit yes returns true.
-export async function askPerson(mcp, extra, message, title) {
+export const askPerson = (...args) => whileWaiting(() => ask(...args));
+
+async function ask(mcp, extra, message, title) {
   if (registry.approver) {
     let timer;
     const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('nobody answered in time')), TIMEOUT_MS); });

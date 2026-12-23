@@ -24,6 +24,8 @@ import { register as registerKnowledge } from './toolkit/knowledge.js';
 import { loadExtensions } from './core/extensions.js';
 import { loadPacks } from './core/packs.js';
 import { register as registerAdded } from './core/tools.js';
+import { MIRROR } from './mirror/events.js';
+import { mirrorKey, mirrorRoutes } from './mirror/routes.js';
 
 const { version: VERSION } = createRequire(import.meta.url)('../package.json');
 
@@ -35,6 +37,8 @@ const LOG_QUERIES = process.env.LOG_QUERIES === 'true';
 // session ID, and neither belongs in logs.
 morgan.token('path', (req) => (req.originalUrl || req.url).split('?')[0]);
 app.use(morgan(':remote-addr [:date[iso]] ":method :path" :status :res[content-length] - :response-time ms'));
+
+if (MIRROR) app.use('/mirror', mirrorRoutes());
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok' });
@@ -255,6 +259,19 @@ try {
   createMcpServer(); // reports a bad tool definition now, not when someone connects
 } catch (e) {
   console.error(e.message);
+  process.exit(1);
+}
+
+if (MIRROR && process.argv.includes('--stdio')) {
+  const host = process.env.MIRROR_HOST || '127.0.0.1';
+  const port = Number(process.env.MIRROR_PORT || 3939);
+  const mirror = express().use('/mirror', mirrorRoutes()).listen(port, host, () => {
+    console.error(`AI Mirror: http://localhost:${port}/mirror/${process.env.MIRROR_KEY ? '' : `#key=${mirrorKey}`}`);
+  });
+  // A second agent on this computer may have the port already. It still works.
+  mirror.on('error', (e) => console.error(`AI Mirror is not available: ${e.message}`));
+} else if (MIRROR && !process.env.MIRROR_KEY) {
+  console.error('MIRROR=true needs MIRROR_KEY when the server runs over HTTP');
   process.exit(1);
 }
 
