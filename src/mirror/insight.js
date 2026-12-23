@@ -55,7 +55,7 @@ export async function explain({ sql, params }) {
   return {
     reads: [...reads.values()],
     temporary: names,
-    ideas: suggestions.filter((s) => Number(s.table_rows) >= 5000 && s.expected_matches < Number(s.table_rows) * 0.2)
+    ideas: suggestions.filter((s) => !/^(pg_|information_schema\.)/.test(s.table) && Number(s.table_rows) >= 5000 && s.expected_matches < Number(s.table_rows) * 0.2)
       .map(({ table, statement, tested }) => ({ table, statement, tested: tested && tested.useful })),
   };
 }
@@ -99,10 +99,13 @@ export function health() {
 
 const OURS = `n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'`;
 
+// Without extra rights PostgreSQL hides what other logins do, even the type.
+const CLIENTS = "datid IS NOT NULL AND usename IS NOT NULL AND coalesce(backend_type, 'client backend') = 'client backend'";
+
 async function checkHealth() {
   const [db] = await rows(`SELECT pg_database_size(current_database())::float8 AS size,
       round(100.0 * blks_hit / nullif(blks_hit + blks_read, 0), 1)::float8 AS memory,
-      (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend')::int AS connections,
+      (SELECT count(*) FROM pg_stat_activity WHERE ${CLIENTS})::int AS connections,
       current_setting('max_connections')::int AS most_connections,
       (SELECT round(100.0 * age(datfrozenxid) / 2000000000, 1)::float8 FROM pg_database WHERE datname = current_database()) AS age
     FROM pg_stat_database WHERE datname = current_database()`);
@@ -110,7 +113,7 @@ async function checkHealth() {
       count(*) FILTER (WHERE wait_event_type = 'Lock')::int AS blocked,
       count(*) FILTER (WHERE state LIKE 'idle in transaction%' AND now() - state_change > interval '1 minute')::int AS forgotten,
       count(*) FILTER (WHERE state IS NULL)::int AS hidden
-    FROM pg_stat_activity WHERE datname = current_database() AND backend_type = 'client backend' AND pid <> pg_backend_pid()`);
+    FROM pg_stat_activity WHERE datname = current_database() AND ${CLIENTS} AND pid <> pg_backend_pid()`);
   const biggest = await rows(`SELECT n.nspname || '.' || c.relname AS table, pg_total_relation_size(c.oid)::float8 AS size, greatest(c.reltuples, 0)::float8 AS rows
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'r' AND ${OURS} ORDER BY c.relpages DESC LIMIT 6`);
   const cleanup = await rows(`SELECT schemaname || '.' || relname AS table, round(100.0 * n_dead_tup / (n_live_tup + n_dead_tup))::int AS percent

@@ -97,7 +97,7 @@ function focus() {
   if (next === inView && world.nodes.length) return;
   inView = next;
   world = arrange(choose({ tables: database.tables, links: [...database.links, ...(realTables ? [] : database.uses.map((u) => ({ source: u.view, target: u.table })))] }, used), world.byId);
-  cam.fit(world.radius, canvas.clientWidth, canvas.clientHeight);
+  cam.fit(Math.max(world.radius, 1.9 * Math.max(0, ...world.nodes.map((n) => n.h))), canvas.clientWidth, canvas.clientHeight);
   const hidden = database.tables.length - world.nodes.length;
   $('scope').textContent = hidden > 0 ? `Showing ${world.nodes.length} of ${database.tables.length.toLocaleString()} tables: ${used.length ? 'the ones it used, and those linked to them' : 'your biggest ones'}.` : '';
 }

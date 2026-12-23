@@ -202,3 +202,30 @@ test('health answers with sizes and counts', async () => {
   const o = await read(`steps/${step.id}/others`);
   assert.ok(o.missing || Array.isArray(o.queries));
 });
+
+test('health counts other logins and says what it cannot see', async () => {
+  await db.query("DROP ROLE IF EXISTS mirror_plain; CREATE ROLE mirror_plain LOGIN PASSWORD 'x'");
+  const plain = new URL(url);
+  plain.username = 'mirror_plain';
+  plain.password = 'x';
+  const child = await start({ MIRROR: 'true', MIRROR_KEY: 'watcher', DATABASE_URL: plain.href }, 3981);
+  try {
+    const d = await (await fetch('http://127.0.0.1:3981/mirror/health', { headers: { 'x-mirror-key': 'watcher' } })).json();
+    assert.ok(d.connections >= 2, JSON.stringify(d));
+    assert.ok(d.hidden >= 1, JSON.stringify(d));
+  } finally {
+    child.kill();
+    await new Promise((r) => child.on('exit', r));
+    await db.query('DROP ROLE mirror_plain');
+  }
+});
+
+test('queries that run side by side count once', async () => {
+  const { step } = await run('describe_table', { schema: 'public', table: 'mirror_big' });
+  assert.ok(step.db <= step.ms + 1, `${step.db} of ${step.ms}`);
+});
+
+test('no index ideas for system tables', async () => {
+  const { step } = await run('query', { sql: "SELECT count(*) FROM pg_attribute WHERE attlen = 77" });
+  assert.deepEqual(step.plan.ideas, []);
+});

@@ -13,8 +13,10 @@ export function timeQueries(client) {
     call.pid = client.processID;
     const read = text.replace(/^DECLARE \w+ NO SCROLL CURSOR FOR /, '');
     if (/^[\s(]*(select|with|values|table)\b/i.test(read.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, ' '))) call.last = { sql: read, params: values };
-    const started = performance.now();
-    const stop = () => { call.ms += performance.now() - started; };
+    // Queries that run side by side count once.
+    if (!call.open) call.since = performance.now();
+    call.open = (call.open ?? 0) + 1;
+    const stop = () => { if (!--call.open) call.ms += performance.now() - call.since; };
     const done = args.at(-1);
     if (typeof done === 'function') return query(...args.slice(0, -1), (...result) => { stop(); done(...result); });
     const result = query(...args);
