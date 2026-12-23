@@ -1,0 +1,95 @@
+name: Publish
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing and MCP Registry login
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.28
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Check that the tag matches both versions
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#v}"
+          test "$tag" = "$(jq -r .version package.json)"
+          test "$tag" = "$(jq -r .version server.json)"
+          test "$tag" = "$(jq -r '.packages[0].version' server.json)"
+
+      - run: npm ci
+      - run: npm test
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+
+      # The first version has to be published by hand, because npm only allows
+      # trusted publishing for a package that already exists.
+      - name: Publish to npm
+        run: |
+          set -euo pipefail
+          version="$(jq -r .version package.json)"
+          status="$(curl -s -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/postgres-warden-mcp/$version")"
+          if [ "$status" = "200" ]; then
+            echo "$version is already on npm"
+          else
+            npm publish
+          fi
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+          archive="mcp-publisher_${os}_${arch}.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+
+      - name: Wait for the version to appear on npm
+        run: |
+          set -euo pipefail
+          version="$(jq -r .version package.json)"
+          for _ in $(seq 1 40); do
+            curl -sf -o /dev/null "https://registry.npmjs.org/postgres-warden-mcp/$version" && exit 0
+            sleep 15
+          done
+          echo "Timed out waiting for npm" >&2
+          exit 1
+
+      - name: Publish to the MCP Registry
+        run: |
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

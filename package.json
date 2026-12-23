@@ -1,8 +1,16 @@
 {
   "name": "postgres-warden-mcp",
-  "version": "3.0.0",
+  "mcpName": "io.github.scalingwolf/postgres-warden-mcp",
+  "version": "3.0.1",
   "description": "Self-hosted MCP server for PostgreSQL: schema inspection, queries and migrations. Read-only by default.",
   "main": "src/server.js",
+  "bin": {
+    "postgres-warden-mcp": "src/server.js"
+  },
+  "files": [
+    "src",
+    ".env.example"
+  ],
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
@@ -15,7 +23,7 @@
     "postgresql",
     "supabase"
   ],
-  "author": "",
+  "author": "Scalingwolf AI Private Limited",
   "license": "ISC",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
@@ -32,5 +40,12 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/scalingwolf/postgres-warden-mcp.git"
+  },
+  "homepage": "https://github.com/scalingwolf/postgres-warden-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/scalingwolf/postgres-warden-mcp/issues"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
