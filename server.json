@@ -14,27 +14,12 @@
       "identifier": "postgres-warden-mcp",
       "version": "3.0.1",
       "transport": {
-        "type": "streamable-http",
-        "url": "http://localhost:3000/mcp",
-        "headers": [
-          {
-            "name": "x-api-key",
-            "description": "The same value as MCP_API_KEY",
-            "isRequired": true,
-            "isSecret": true
-          }
-        ]
+        "type": "stdio"
       },
       "environmentVariables": [
         {
           "name": "DATABASE_URL",
           "description": "PostgreSQL connection string",
-          "isRequired": true,
-          "isSecret": true
-        },
-        {
-          "name": "MCP_API_KEY",
-          "description": "Key that clients must send in the x-api-key header",
           "isRequired": true,
           "isSecret": true
         },
@@ -49,6 +34,12 @@
           "description": "Per-statement timeout in milliseconds",
           "format": "number",
           "default": "30000"
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "--stdio"
         }
       ]
     }

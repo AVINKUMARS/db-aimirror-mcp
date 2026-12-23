@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-import 'dotenv/config';
+import './env.js';
 import express from 'express';
 import morgan from 'morgan';
 import crypto, { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
@@ -199,9 +200,34 @@ app.all('/mcp', auth, relaxAcceptHeader, express.json(), async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`Postgres Warden MCP v${VERSION} listening on port ${PORT}`);
-  console.log(`Mode: ${ALLOW_WRITE ? 'READ-WRITE (ALLOW_WRITE=true)' : 'read-only'}`);
-  console.log('Streamable HTTP endpoint:   ALL  /mcp');
-  console.log('SSE endpoint (legacy):      GET  /sse  + POST /message');
-});
+function startHttp() {
+  app.listen(PORT, () => {
+    console.log(`Postgres Warden MCP v${VERSION} listening on port ${PORT}`);
+    console.log(`Mode: ${ALLOW_WRITE ? 'READ-WRITE (ALLOW_WRITE=true)' : 'read-only'}`);
+    console.log('Streamable HTTP endpoint:   ALL  /mcp');
+    console.log('SSE endpoint (legacy):      GET  /sse  + POST /message');
+  });
+}
+
+// --- stdio transport (the MCP client starts this process itself) ---
+// stdout carries the protocol, so everything else must go to stderr.
+async function startStdio() {
+  const shutdown = async () => {
+    await pool.end().catch(() => {});
+    process.exit(0);
+  };
+  process.stdin.on('end', shutdown);
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+
+  await createMcpServer().connect(new StdioServerTransport());
+  console.error(`Postgres Warden MCP v${VERSION} on stdio (${ALLOW_WRITE ? 'read-write' : 'read-only'})`);
+}
+
+if (!process.env.DATABASE_URL) {
+  console.error('DATABASE_URL is required');
+  process.exit(1);
+}
+
+if (process.argv.includes('--stdio')) await startStdio();
+else startHttp();
