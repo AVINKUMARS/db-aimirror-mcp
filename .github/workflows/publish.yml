@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 env:
-  IMAGE: ghcr.io/scalingwolf/postgres-warden-mcp
+  IMAGE: ghcr.io/scalingwolf/postgres-aimirror-mcp
 
 jobs:
   image:

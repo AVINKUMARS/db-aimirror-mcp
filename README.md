@@ -1,6 +1,8 @@
-# Postgres Warden MCP
+# Postgres AI Mirror MCP
 
 A self-hosted [MCP](https://modelcontextprotocol.io) server that lets AI agents inspect, query and (optionally) change a PostgreSQL or Supabase database. It runs over stdio, Streamable HTTP or legacy SSE.
+
+**See what the agent does.** [The mirror](#the-mirror) shows every step live in 3D, with the reason the agent gives for it.
 
 **Read-only by default.** It can also ask a person to approve every change, hide personal data, stop expensive queries and record what each agent did.
 
@@ -19,7 +21,7 @@ Add this to the MCP settings of Claude Desktop, Cursor or another client:
       "command": "docker",
       "args": [
         "run", "-i", "--rm", "-e", "DATABASE_URL",
-        "ghcr.io/scalingwolf/postgres-warden-mcp:latest", "--stdio"
+        "ghcr.io/scalingwolf/postgres-aimirror-mcp:latest", "--stdio"
       ],
       "env": {
         "DATABASE_URL": "postgres://user:password@db.example.com:5432/mydb"
@@ -37,7 +39,7 @@ If the database runs on your own computer, use `host.docker.internal` as the hos
 export DATABASE_URL="postgres://user:password@db.example.com:5432/mydb"
 export MCP_API_KEY="$(openssl rand -hex 32)"
 docker run -d -p 3000:3000 -e DATABASE_URL -e MCP_API_KEY \
-  ghcr.io/scalingwolf/postgres-warden-mcp:latest
+  ghcr.io/scalingwolf/postgres-aimirror-mcp:latest
 ```
 
 The server listens on `http://localhost:3000/mcp`. Clients send the key in the `x-api-key` header; see [Connecting clients](#connecting-clients).
@@ -47,8 +49,8 @@ The server listens on `http://localhost:3000/mcp`. Clients send the key in the `
 Needs Node.js 20 or later.
 
 ```bash
-git clone https://github.com/scalingwolf/postgres-warden-mcp.git
-cd postgres-warden-mcp
+git clone https://github.com/scalingwolf/postgres-aimirror-mcp.git
+cd postgres-aimirror-mcp
 cp .env.example .env    # set DATABASE_URL and MCP_API_KEY
 npm install
 npm start
@@ -234,8 +236,8 @@ Note the URL ends in `/mcp` (Streamable HTTP), not `/sse`. Antigravity will not 
 ## Deployment
 
 ```bash
-docker build -t postgres-warden-mcp .
-docker run -p 3000:3000 --env-file .env postgres-warden-mcp
+docker build -t postgres-aimirror-mcp .
+docker run -p 3000:3000 --env-file .env postgres-aimirror-mcp
 ```
 
 Any Docker host works, including Coolify.
@@ -243,6 +245,10 @@ Any Docker host works, including Coolify.
 ## Extend it
 
 Add tools with a JSON file and no code, or connect other databases, chat approvals and logs with a small JavaScript file. Every addition goes through the same limits, masking, approval and audit log. See [docs/extending.md](docs/extending.md), and [the roadmap](docs/roadmap.md) for ideas that need someone.
+
+## Upgrading from Postgres Warden
+
+This project was called Postgres Warden until version 4. Change the image to `ghcr.io/scalingwolf/postgres-aimirror-mcp`. Settings and tools are the same. The old image stays at 3.2.0 and gets no updates.
 
 ## Contributing
 
