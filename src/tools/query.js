@@ -15,7 +15,7 @@ function quoteIdent(name) {
 export function register(mcp, db) {
   mcp.tool(
     'query',
-    'Execute an arbitrary SQL statement against the database. No restrictions — this is an internal magic-wand tool.',
+    'Execute a single SQL statement. Read-only unless the server runs with ALLOW_WRITE=true.',
     {
       sql: z.string().describe('The SQL statement to execute.'),
       params: z.array(z.any()).optional().describe('Optional positional parameters for $1, $2, ...'),

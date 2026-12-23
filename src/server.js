@@ -6,7 +6,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
-import db, { pool } from './db.js';
+import db, { pool, ALLOW_WRITE } from './db.js';
 import { register as registerInspect } from './tools/inspect.js';
 import { register as registerQuery } from './tools/query.js';
 import { register as registerMutate } from './tools/mutate.js';
@@ -16,7 +16,10 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const LOG_QUERIES = process.env.LOG_QUERIES === 'true';
 
-app.use(morgan('combined'));
+// Log the path only: the query string can carry the API key (?key=) or a
+// session ID, and neither belongs in logs.
+morgan.token('path', (req) => (req.originalUrl || req.url).split('?')[0]);
+app.use(morgan(':remote-addr [:date[iso]] ":method :path" :status :res[content-length] - :response-time ms'));
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok' });
@@ -43,13 +46,13 @@ function auth(req, res, next) {
 function createMcpServer() {
   const mcp = new McpServer({
     name: 'scalingwolf-mcp',
-    version: '2.1.0',
+    version: '3.0.0',
   });
 
   registerInspect(mcp, db);
   registerQuery(mcp, db);
-  registerMutate(mcp, db, pool);
-  registerMigrate(mcp, db);
+  if (ALLOW_WRITE) registerMutate(mcp, db, pool);
+  registerMigrate(mcp, db, { allowWrites: ALLOW_WRITE });
 
   return mcp;
 }
@@ -122,9 +125,8 @@ const httpTransports = new Map();
 // The MCP SDK's StreamableHTTPServerTransport requires the client to send
 // `Accept: application/json, text/event-stream` exactly — otherwise it
 // returns 406 Not Acceptable. Several real clients (Antigravity, ad-hoc
-// agents, browser fetch) send `Accept: */*` or omit Accept entirely. Since
-// this is an internal tool we'd rather succeed than be strict, so we
-// synthesize the dual-Accept header when the client's Accept doesn't already
+// agents, browser fetch) send `Accept: */*` or omit Accept entirely. We would
+// rather succeed than be strict, so we synthesize the dual-Accept header when the client's Accept doesn't already
 // satisfy the SDK.
 //
 // The Node wrapper inside the SDK pulls headers from `req.rawHeaders`, not
@@ -193,33 +195,9 @@ app.all('/mcp', auth, relaxAcceptHeader, express.json(), async (req, res) => {
   }
 });
 
-app.listen(PORT, async () => {
-  console.log(`MCP Server v2.1.0 listening on port ${PORT}`);
-  console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
-  console.log(`SSE endpoint (legacy):      GET  /sse  + POST /message`);
-  console.log(`Streamable HTTP endpoint:   ALL  /mcp`);
-
-  try {
-    const res = await db.query("SELECT count(*) FROM core.users", []);
-    
-    // Calculate total active schemas (excluding supabase internals)
-    const HIDDEN_SCHEMAS = [
-      'information_schema', 'pg_catalog', 'pg_toast', 'auth', 'realtime', 'storage', 'vault',
-      'extensions', 'graphql', 'graphql_public', 'supabase_functions', 'supabase_migrations',
-      'net', 'pgsodium', 'pgsodium_masks', 'cron'
-    ];
-    const schemaRes = await db.query(`
-      SELECT count(*) FROM pg_namespace n
-      WHERE n.nspname NOT LIKE 'pg_%'
-        AND n.nspname <> 'information_schema'
-        AND n.nspname NOT IN (${HIDDEN_SCHEMAS.map(s => `'${s}'`).join(',')})
-    `);
-
-    console.log("===== STARTUP DIAGNOSTICS =====");
-    console.log(`Total users in core.users: ${res.rows[0].count}`);
-    console.log(`Total active schemas: ${schemaRes.rows[0].count}`);
-    console.log("===============================");
-  } catch (e) {
-    console.error("Error querying users on startup:", e.message);
-  }
+app.listen(PORT, () => {
+  console.log(`MCP Server v3.0.0 listening on port ${PORT}`);
+  console.log(`Mode: ${ALLOW_WRITE ? 'READ-WRITE (ALLOW_WRITE=true)' : 'read-only'}`);
+  console.log('Streamable HTTP endpoint:   ALL  /mcp');
+  console.log('SSE endpoint (legacy):      GET  /sse  + POST /message');
 });

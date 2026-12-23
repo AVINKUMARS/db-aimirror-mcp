@@ -1,12 +1,27 @@
 # ScalingWolf MCP Gateway
 
-Internal MCP gateway over a Supabase/Postgres database. Exposes inspection, query, mutation, and migration tools over both Streamable HTTP (preferred) and legacy SSE transports. Intended for use as a back-end tool surface for internal agents (Claude Code, Antigravity, etc.) — not for external/public use.
+A self-hosted [MCP](https://modelcontextprotocol.io) server that lets AI agents inspect, query and (optionally) change a PostgreSQL or Supabase database. It serves Streamable HTTP and legacy SSE.
 
-## Setup
+**Read-only by default.** Write tools are only registered when you set `ALLOW_WRITE=true`.
 
-1. Copy `.env.example` to `.env` and set `DATABASE_URL` and `MCP_API_KEY`.
-2. `npm install`
-3. `npm start`
+## Quick start
+
+```bash
+git clone https://github.com/scalingwolf/mcp-server.git
+cd mcp-server
+cp .env.example .env    # set DATABASE_URL and MCP_API_KEY
+npm install
+npm start
+```
+
+## Security
+
+- In read-only mode every statement runs in a `READ ONLY` transaction that is rolled back, and multi-statement input is rejected.
+- That is not a substitute for database permissions. Connect with a role that has only the access the agent needs: a privileged role can still read sensitive data or call functions with side effects.
+- Setting `ALLOW_WRITE=true` lets a connected agent run any SQL the role permits, including `DROP`.
+- Use a long random `MCP_API_KEY` and serve over HTTPS. Prefer the `x-api-key` header to `?key=`, because proxies may log URLs.
+
+See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## HTTP endpoints
 
@@ -36,13 +51,13 @@ Both transports run simultaneously and share the same tool surface. Each session
 - `list_extensions`
 
 ### Query (5)
-- `query(sql, params?)` — execute arbitrary SQL (no SELECT-only restriction)
+- `query(sql, params?)` — execute a SQL statement (read-only unless `ALLOW_WRITE=true`)
 - `sample_rows(schema, table, limit≤1000, where?, order_by?)`
 - `row_count(schema, table, where?)`
 - `explain(sql, analyze?, verbose?, format?)`
 - `find_text(schema, table, column, pattern, limit≤500)` — ILIKE search
 
-### Mutation (7)
+### Mutation (7, requires `ALLOW_WRITE=true`)
 - `execute(sql, params?)` — execute any SQL, returns rowCount + RETURNING rows
 - `execute_tx(statements[])` — array of `{sql, params}` in a single transaction; rolls back on first error
 - `insert_row(schema, table, values, returning?)`
@@ -53,16 +68,16 @@ Both transports run simultaneously and share the same tool surface. Each session
 
 ### Migrations (4)
 - `list_migrations(schema?, table?, version_column?, name_column?, limit?)` — probes `supabase_migrations.schema_migrations`, `public.gorp_migrations`, `sys.migrations`, etc.
-- `apply_migration(version, name?, sql, tracking_schema?, tracking_table?, record?)` — SQL + tracking row in one transaction
+- `apply_migration(version, name?, sql, tracking_schema?, tracking_table?, record?)` — SQL + tracking row in one transaction (requires `ALLOW_WRITE=true`)
 - `pending_migrations(expected[], tracking_schema?, tracking_table?, version_column?)` — diff a local migrations dir vs DB
 - `migration_diff(tracking_schema?, tracking_table?, version_column?, name_column?)` — list applied versions; call on testing + prod to find drift
 
 ## Connecting clients
 
-### Claude Code (SSE — current default)
+### Claude Code (SSE)
 
 ```bash
-claude mcp add scalingwolf-testing https://mcp.testing.scalingwolf.ai/sse \
+claude mcp add my-postgres https://mcp.example.com/sse \
   --transport sse --scope user \
   --header "x-api-key: <YOUR_KEY>"
 ```
@@ -74,8 +89,8 @@ claude mcp add scalingwolf-testing https://mcp.testing.scalingwolf.ai/sse \
 ```json
 {
   "mcpServers": {
-    "scalingwolf-testing": {
-      "serverUrl": "https://mcp.testing.scalingwolf.ai/mcp",
+    "my-postgres": {
+      "serverUrl": "https://mcp.example.com/mcp",
       "headers": { "x-api-key": "<YOUR_KEY>" }
     }
   }
@@ -89,8 +104,8 @@ Note the URL ends in `/mcp` (Streamable HTTP), not `/sse`. Antigravity will not 
 ```json
 {
   "mcpServers": {
-    "scalingwolf-testing": {
-      "httpUrl": "https://mcp.testing.scalingwolf.ai/mcp",
+    "my-postgres": {
+      "httpUrl": "https://mcp.example.com/mcp",
       "headers": { "x-api-key": "<YOUR_KEY>" }
     }
   }
@@ -103,6 +118,8 @@ Note the URL ends in `/mcp` (Streamable HTTP), not `/sse`. Antigravity will not 
 |---|---|---|
 | `DATABASE_URL` | _required_ | Postgres DSN |
 | `MCP_API_KEY` | _required_ | Bearer key for the `x-api-key` header |
+| `ALLOW_WRITE` | `false` | Set to `true` to enable the mutation tools and `apply_migration` |
+| `PUBLIC_BASE_URL` | _derived_ | Public URL used in the SSE endpoint event |
 | `PORT` | `3000` |  |
 | `NODE_ENV` | `development` |  |
 | `STATEMENT_TIMEOUT_MS` | `30000` | Per-statement timeout |
@@ -110,8 +127,17 @@ Note the URL ends in `/mcp` (Streamable HTTP), not `/sse`. Antigravity will not 
 
 ## Deployment
 
-Designed for Coolify:
-1. Connect this GitHub repo.
-2. Set env vars `DATABASE_URL`, `MCP_API_KEY` (and optionally `STATEMENT_TIMEOUT_MS`).
-3. Port `3000`.
-4. Deploy.
+```bash
+docker build -t mcp-postgres .
+docker run -p 3000:3000 --env-file .env mcp-postgres
+```
+
+Any Docker host works, including Coolify.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[ISC](LICENSE)
