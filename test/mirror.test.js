@@ -38,13 +38,13 @@ before(async () => {
   await db.connect();
   await db.query('DROP TABLE IF EXISTS mirror_notes; CREATE TABLE mirror_notes (id int, body text)');
   await db.query("INSERT INTO mirror_notes VALUES (1, 'row-content-must-stay-private')");
-  await db.query(`DROP TABLE IF EXISTS mirror_big CASCADE; CREATE TABLE mirror_big (id int PRIMARY KEY, owner_id int, amount int);
-    INSERT INTO mirror_big SELECT g, g % 9000, g FROM generate_series(1, 20000) g; CREATE VIEW mirror_view AS SELECT owner_id, sum(amount) AS total FROM mirror_big GROUP BY 1; ANALYZE mirror_big`);
+  await db.query(`DROP TABLE IF EXISTS mirror_big, mirror_wide CASCADE; CREATE TABLE mirror_big (id int PRIMARY KEY, owner_id int, amount int);
+    INSERT INTO mirror_big SELECT g, g % 9000, g FROM generate_series(1, 20000) g; CREATE TABLE mirror_wide (body text); ALTER TABLE mirror_wide ALTER body SET STORAGE EXTERNAL; INSERT INTO mirror_wide SELECT repeat('x', 9000000); CREATE VIEW mirror_view AS SELECT owner_id, sum(amount) AS total FROM mirror_big GROUP BY 1; ANALYZE mirror_big`);
   server = await start({ MIRROR: 'true', MIRROR_KEY: 'watcher', MIRROR_RESULTS: 'true', ALLOW_WRITE: 'false' }, PORT);
 });
 after(async () => {
   server?.kill();
-  await db.query('DROP TABLE IF EXISTS mirror_notes; DROP TABLE IF EXISTS mirror_big CASCADE');
+  await db.query('DROP TABLE IF EXISTS mirror_notes; DROP TABLE IF EXISTS mirror_big, mirror_wide CASCADE');
   await db.end();
 });
 
@@ -198,6 +198,9 @@ test('a query behind a lock is reported as stuck while it waits', async () => {
 test('health answers with sizes and counts', async () => {
   const d = await read('health');
   assert.ok(d.size > 0 && d.most_connections > 0 && Array.isArray(d.biggest));
+  const sizes = d.biggest.map((t) => t.size);
+  assert.deepEqual(sizes, [...sizes].sort((x, y) => y - x));
+  assert.equal(d.biggest[0].table, 'public.mirror_wide');
   const { step } = await run('query', { sql: 'SELECT count(*) FROM mirror_big' });
   const o = await read(`steps/${step.id}/others`);
   assert.ok(o.missing || Array.isArray(o.queries));
