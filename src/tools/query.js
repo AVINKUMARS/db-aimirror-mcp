@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { checkCost } from '../safety/cost.js';
 
 function ok(data) {
   return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
@@ -22,6 +23,7 @@ export function register(mcp, db) {
     },
     async ({ sql, params }) => {
       try {
+        await checkCost(sql, params);
         const r = await db.query(sql, params || []);
         return ok({
           command: r.command,
@@ -50,6 +52,7 @@ export function register(mcp, db) {
         const whereClause = where ? `WHERE ${where}` : '';
         const orderClause = order_by ? `ORDER BY ${order_by}` : '';
         const sql = `SELECT * FROM ${quoteIdent(schema)}.${quoteIdent(table)} ${whereClause} ${orderClause} LIMIT ${Math.min(limit, 1000)};`;
+        await checkCost(sql);
         const r = await db.query(sql);
         return ok({ rows: r.rows, rowCount: r.rowCount });
       } catch (e) {
@@ -70,6 +73,7 @@ export function register(mcp, db) {
       try {
         const whereClause = where ? `WHERE ${where}` : '';
         const sql = `SELECT count(*)::bigint AS count FROM ${quoteIdent(schema)}.${quoteIdent(table)} ${whereClause};`;
+        await checkCost(sql);
         const r = await db.query(sql);
         return ok({ count: r.rows[0]?.count ?? 0 });
       } catch (e) {
@@ -93,6 +97,7 @@ export function register(mcp, db) {
         if (analyze) opts.push('ANALYZE');
         if (verbose) opts.push('VERBOSE');
         opts.push(`FORMAT ${format.toUpperCase()}`);
+        if (analyze) await checkCost(sql); // ANALYZE runs the statement
         const r = await db.query(`EXPLAIN (${opts.join(', ')}) ${sql}`);
         if (format === 'json') {
           return ok(r.rows[0]?.['QUERY PLAN'] ?? r.rows);
@@ -118,6 +123,7 @@ export function register(mcp, db) {
     async ({ schema, table, column, pattern, limit }) => {
       try {
         const sql = `SELECT * FROM ${quoteIdent(schema)}.${quoteIdent(table)} WHERE ${quoteIdent(column)}::text ILIKE $1 LIMIT ${Math.min(limit, 500)};`;
+        await checkCost(sql, [pattern]);
         const r = await db.query(sql, [pattern]);
         return ok({ rows: r.rows, rowCount: r.rowCount });
       } catch (e) {

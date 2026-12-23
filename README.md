@@ -2,7 +2,7 @@
 
 A self-hosted [MCP](https://modelcontextprotocol.io) server that lets AI agents inspect, query and (optionally) change a PostgreSQL or Supabase database. It runs over stdio, Streamable HTTP or legacy SSE.
 
-**Read-only by default.** Write tools are only registered when you set `ALLOW_WRITE=true`.
+**Read-only by default.** It can also ask a person to approve every change, hide personal data, stop expensive queries and record what each agent did.
 
 ## Quick start
 
@@ -58,10 +58,15 @@ npm start
 
 - In read-only mode every statement runs in a `READ ONLY` transaction that is rolled back, and multi-statement input is rejected.
 - That is not a substitute for database permissions. Connect with a role that has only the access the agent needs: a privileged role can still read sensitive data or call functions with side effects.
+- `ALLOW_WRITE=approve` is the safer way to allow changes. The server runs the statement in a transaction that it rolls back, shows a person the statement and the number of rows affected, and commits only if they approve and the count is unchanged. The MCP client must support elicitation; if it does not, nothing is changed. The trial run has the usual limits of a rollback: sequences still advance, and triggers that contact other systems still do so.
+- `MASK_PII=true` replaces emails, phone numbers, payment cards, Aadhaar, PAN and GSTIN before the agent sees them. It is an extra layer, not a guarantee: it cannot recognise names or addresses, and a query can split or encode a value so that it is not recognised. Use column permissions for data the agent must never read.
+- `MAX_QUERY_COST` blocks reads whose [planner cost](https://www.postgresql.org/docs/current/using-explain.html) is above your limit. The cost is an estimate, so keep `STATEMENT_TIMEOUT_MS` as well. It does not apply to the write tools.
+- `AUDIT_LOG` records each call: time, client name, tool, input, success and duration. The input includes SQL. The client name is reported by the client and is not verified. If the log cannot be written, the result is withheld, but a change that was already made is not undone.
+- Results that contain stored data carry a note telling the agent not to follow instructions inside them. This lowers the risk of prompt injection but does not remove it.
 - Setting `ALLOW_WRITE=true` lets a connected agent run any SQL the role permits, including `DROP`.
 - Use a long random `MCP_API_KEY` and serve over HTTPS. Prefer the `x-api-key` header to `?key=`, because proxies may log URLs.
 
-See [SECURITY.md](SECURITY.md) to report a vulnerability.
+The reasoning and research behind these features is in [docs/design.md](docs/design.md). See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## HTTP endpoints
 
@@ -96,6 +101,14 @@ Both transports run simultaneously and share the same tool surface. Each session
 - `row_count(schema, table, where?)`
 - `explain(sql, analyze?, verbose?, format?)`
 - `find_text(schema, table, column, pattern, limit≤500)` — ILIKE search
+
+### Understanding (3)
+- `search_schema(terms[], limit?)` — finds tables and columns from business words, using names, comments and enum values
+- `check_access(schema?)` — what the current role may read and write, with warnings if it is too powerful
+- `database_doctor()` — missing keys, unindexed foreign keys, duplicate, unused and invalid indexes, vacuum, heavy scans and slow queries
+
+### Approved changes (1, requires `ALLOW_WRITE=approve`)
+- `change_with_approval(sql, params?, reason)` — previews one statement, asks a person, then commits
 
 ### Mutation (7, requires `ALLOW_WRITE=true`)
 - `execute(sql, params?)` — execute any SQL, returns rowCount + RETURNING rows
@@ -158,7 +171,10 @@ Note the URL ends in `/mcp` (Streamable HTTP), not `/sse`. Antigravity will not 
 |---|---|---|
 | `DATABASE_URL` | _required_ | Postgres DSN |
 | `MCP_API_KEY` | _required for HTTP_ | Bearer key for the `x-api-key` header |
-| `ALLOW_WRITE` | `false` | Set to `true` to enable the mutation tools and `apply_migration` |
+| `ALLOW_WRITE` | `false` | `false`: read-only. `approve`: a person confirms every change. `true`: all write tools and `apply_migration` |
+| `MASK_PII` | `false` | Set to `true` to hide common personal identifiers in results, errors and the audit log |
+| `MAX_QUERY_COST` | _no limit_ | Block reads with a higher estimated planner cost |
+| `AUDIT_LOG` | _off_ | `stderr`, or a file path that receives one JSON object per call |
 | `PUBLIC_BASE_URL` | _derived_ | Public URL used in the SSE endpoint event |
 | `PORT` | `3000` |  |
 | `NODE_ENV` | `development` |  |

@@ -1,0 +1,56 @@
+// Hides common personal identifiers in text before it reaches the model.
+// This is an extra layer, not a guarantee: it cannot recognise names or
+// addresses, or values a query has split, encoded or reformatted.
+
+const D = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
+  [2, 3, 4, 0, 1, 7, 8, 9, 5, 6], [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
+  [4, 0, 1, 2, 3, 9, 5, 6, 7, 8], [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
+  [6, 5, 9, 8, 7, 1, 0, 4, 3, 2], [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
+  [8, 7, 6, 5, 9, 3, 2, 1, 0, 4], [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+];
+const P = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
+  [5, 8, 0, 3, 7, 9, 6, 1, 4, 2], [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
+  [9, 4, 5, 3, 1, 2, 6, 8, 7, 0], [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
+  [2, 7, 9, 3, 8, 0, 6, 4, 1, 5], [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
+];
+
+export function verhoeffValid(digits) {
+  let c = 0;
+  [...digits].reverse().forEach((d, i) => { c = D[c][P[i % 8][Number(d)]]; });
+  return c === 0;
+}
+
+export function luhnValid(digits) {
+  let sum = 0;
+  [...digits].reverse().forEach((ch, i) => {
+    let d = Number(ch);
+    if (i % 2) { d *= 2; if (d > 9) d -= 9; }
+    sum += d;
+  });
+  return sum % 10 === 0;
+}
+
+const last4 = (digits) => digits.slice(-4);
+
+export function maskText(text) {
+  return String(text)
+    .replace(/[\w.%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g, '[email hidden]')
+    // Payment cards: 13-19 digits that pass the Luhn check.
+    .replace(/(?<![\w.-])\d(?:[ -]?\d){12,18}(?![\w-]|\.\d)/g, (m) => {
+      const d = m.replace(/\D/g, '');
+      return luhnValid(d) ? `[card hidden, ends ${last4(d)}]` : m;
+    })
+    // Aadhaar: 12 digits, first is 2-9, Verhoeff check digit.
+    .replace(/(?<![\w.-])[2-9]\d{3}([ -]?)\d{4}\1\d{4}(?![\w-]|\.\d)/g, (m) => {
+      const d = m.replace(/\D/g, '');
+      return verhoeffValid(d) ? `XXXX XXXX ${last4(d)}` : m;
+    })
+    // PAN: the fourth letter is the holder type. A GSTIN contains a PAN.
+    .replace(/(?<![A-Z0-9])(\d{2})?[A-Z]{3}[ABCFGHJLPT][A-Z]\d{4}[A-Z](?:[1-9A-Z]Z[0-9A-Z])?(?![A-Z0-9])/gi,
+      (m) => (m.length === 15 ? '[GSTIN hidden]' : m.length === 10 ? '[PAN hidden]' : m))
+    // Phone: international numbers, and 10-digit Indian mobiles.
+    .replace(/(?<![\w.+-])\+\d(?:[ -]?\d){8,14}(?![\w-])/g, '[phone hidden]')
+    .replace(/(?<![\w.-])0?[6-9]\d{4}[ -]?\d{5}(?![\w-]|\.\d)/g, '[phone hidden]');
+}

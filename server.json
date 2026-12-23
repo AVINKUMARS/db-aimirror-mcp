@@ -7,11 +7,11 @@
     "url": "https://github.com/scalingwolf/postgres-warden-mcp",
     "source": "github"
   },
-  "version": "3.0.1",
+  "version": "3.1.0",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/scalingwolf/postgres-warden-mcp:3.0.1",
+      "identifier": "ghcr.io/scalingwolf/postgres-warden-mcp:3.1.0",
       "runtimeHint": "docker",
       "transport": {
         "type": "stdio"
@@ -31,8 +31,12 @@
         },
         {
           "name": "ALLOW_WRITE",
-          "description": "Set to true to enable the write and migration tools",
-          "format": "boolean",
+          "description": "false: read-only. approve: a person confirms every change. true: all write tools",
+          "choices": [
+            "false",
+            "approve",
+            "true"
+          ],
           "default": "false"
         },
         {
@@ -40,6 +44,21 @@
           "description": "Per-statement timeout in milliseconds",
           "format": "number",
           "default": "30000"
+        },
+        {
+          "name": "MASK_PII",
+          "description": "Set to true to hide emails, phones, cards, Aadhaar, PAN and GSTIN in results",
+          "format": "boolean",
+          "default": "false"
+        },
+        {
+          "name": "MAX_QUERY_COST",
+          "description": "Block queries whose estimated planner cost is above this number",
+          "format": "number"
+        },
+        {
+          "name": "AUDIT_LOG",
+          "description": "\"stderr\" or a file path: records every tool call"
         }
       ]
     }

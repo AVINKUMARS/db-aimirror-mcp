@@ -1,8 +1,12 @@
 import pg from 'pg';
 const { Pool } = pg;
 
-// Read-only unless the operator explicitly opts in to writes.
-export const ALLOW_WRITE = process.env.ALLOW_WRITE === 'true';
+// false (default)  every statement runs read-only
+// "approve"        the only write tool is change_with_approval, which asks a person first
+// "true"           all write tools, no questions asked
+const mode = String(process.env.ALLOW_WRITE || 'false').toLowerCase();
+export const ALLOW_WRITE = mode === 'true';
+export const APPROVE_WRITE = mode === 'approve';
 
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -16,7 +20,7 @@ pool.on('error', (err) => {
 // Runs one statement inside a READ ONLY transaction that is always rolled back.
 // queryMode 'extended' makes Postgres reject multi-statement strings, so input
 // such as "COMMIT; DROP TABLE x" cannot escape the transaction.
-async function readOnlyQuery(text, params) {
+export async function readOnlyQuery(text, params) {
   const client = await pool.connect();
   let broken;
   try {
