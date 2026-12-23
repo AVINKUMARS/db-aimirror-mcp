@@ -45,11 +45,22 @@ button { cursor: pointer; }
 #scrub { flex: 1; min-width: 0; accent-color: var(--ink); }
 
 aside { background: var(--paper); border-left: 1px solid var(--glass-deep); display: flex; flex-direction: column; min-height: 0; }
-#aside-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.4rem 1.25rem .3rem; }
+#aside-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; padding: 1.4rem 1.25rem .3rem; }
 h2 { font-size: 1.3rem; font-weight: 400; }
 #who { max-width: 11rem; border: 1px solid var(--glass-deep); background: var(--paper); padding: .25rem; }
 #note { padding: 0 1.25rem .9rem; font-size: .88rem; color: var(--ink-soft); border-bottom: 1px solid var(--glass-deep); }
-#empty { padding: 1.25rem; color: var(--ink-soft); }
+#empty { padding: 1.25rem; display: grid; gap: .8rem; justify-items: start; }
+#how, #how-empty, #help button { border: 1px solid var(--ink); background: var(--paper); padding: .3rem .7rem; }
+#how { margin-left: auto; }
+#mood { font-size: 1.05rem; margin-top: .35rem; max-width: 46ch; }
+
+#help { max-width: 34rem; width: calc(100% - 2rem); border: 1px solid var(--ink); background: var(--paper); color: var(--ink); padding: 1.6rem; }
+#help::backdrop { background: rgb(23 38 51 / .45); }
+#help h2 { margin-bottom: .6rem; }
+#help p { margin-bottom: .8rem; }
+#help pre { margin: 0 0 1rem; padding: .7rem; background: var(--glass); font: .85rem/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+#help dl { display: grid; grid-template-columns: auto 1fr; gap: .25rem 1rem; margin: 0 0 1.2rem; }
+#help dd { margin: 0; color: var(--ink-soft); }
 #steps { list-style: none; overflow-y: auto; flex: 1; }
 #steps li { border-bottom: 1px solid var(--glass); }
 #steps button { display: grid; grid-template-columns: 2.1rem 1fr; gap: 0 .5rem; width: 100%; text-align: left; border: 0; background: none; padding: .75rem 1.25rem; }
@@ -70,4 +81,11 @@ h2 { font-size: 1.3rem; font-weight: 400; }
   #legend { left: 1rem; right: 1rem; bottom: 4.1rem; font-size: .8rem; gap: .1rem .8rem; }
   #transport { left: 1rem; right: 1rem; bottom: .9rem; }
   #aside-head { padding-top: .9rem; }
+}
+@media (max-height: 600px) {
+  #stage header { top: .9rem; }
+  #now { font-size: 1.2rem; }
+  #mood { font-size: .92rem; margin-top: .1rem; }
+  #legend { bottom: 4.1rem; font-size: .82rem; }
+  #transport { bottom: .9rem; }
 }

@@ -10,7 +10,7 @@
 <body>
 <form id="gate" hidden>
   <h1>AI Mirror</h1>
-  <p>Watch what AI agents do in this database, step by step.</p>
+  <p>Let’s see what your AI is up to. You can follow it through your database, one step at a time.</p>
   <label for="key">Mirror key</label>
   <input id="key" type="password" autocomplete="off" required>
   <p id="gate-error" role="alert"></p>
@@ -23,10 +23,11 @@
     <header>
       <h1>AI Mirror</h1>
       <p id="now" aria-live="polite"></p>
+      <p id="mood" aria-live="polite"></p>
     </header>
     <p id="hover" hidden></p>
     <ul id="legend">
-      <li class="read">Reading</li><li class="change">Changing</li><li class="waiting">Waiting for a person</li><li class="stopped">Stopped</li>
+      <li class="read">Reading</li><li class="change">Changing</li><li class="waiting">Needs a yes or no</li><li class="stopped">Stopped</li>
     </ul>
     <div id="transport">
       <button id="play" type="button">Replay</button>
@@ -37,12 +38,33 @@
   <aside aria-label="Steps">
     <div id="aside-head">
       <h2>Steps</h2>
-      <select id="who" aria-label="Which agent"><option value="">All agents</option></select>
+      <button id="how" type="button">Show me how</button>
+      <select id="who" aria-label="Which AI"><option value="">Every AI</option></select>
     </div>
-    <p id="note">The reasons are what the AI says about each step. Its private reasoning is not visible to this server.</p>
+    <p id="note">This is what the AI tells you about each step. What it thinks privately can’t be seen from here. <span id="scope"></span></p>
     <ol id="steps"></ol>
-    <p id="empty">No steps yet. Ask your AI agent a question about this database, and its path appears here.</p>
+    <div id="empty">
+      <p>All quiet so far. Ask your question in your AI tool, not on this page, and you’ll see it get to work here.</p>
+      <button id="how-empty" type="button">Show me how</button>
+    </div>
   </aside>
+  <dialog id="help" aria-labelledby="help-title">
+    <h2 id="help-title">Here’s how it works</h2>
+    <p>You ask in your AI tool, like Claude Code or Cursor. This page just lets you watch.</p>
+    <div id="ask-http">
+      <p>First time with Claude Code? Run this once in your terminal. Put your MCP_API_KEY where it says YOUR_KEY. The mirror key won’t work there.</p>
+      <pre id="command"></pre>
+    </div>
+    <p id="ask-stdio">Your AI tool started this page, so you’re already connected.</p>
+    <p>Then ask it something you’re curious about: “Which customers have the most invoices? Explain each step.”</p>
+    <dl>
+      <dt>Blocks</dt><dd>Your tables. The taller, the more rows inside.</dd>
+      <dt>Light</dt><dd>Where your AI is right now.</dd>
+      <dt>Numbers</dt><dd>Its steps, in the order it took them.</dd>
+      <dt>Lines on the floor</dt><dd>Tables that are linked to each other.</dd>
+    </dl>
+    <form method="dialog"><button>Got it</button></form>
+  </dialog>
 </main>
 </body>
 </html>

@@ -1,4 +1,4 @@
-import { along, arrange, Camera, draw } from './space.js';
+import { along, arrange, Camera, choose, draw } from './space.js';
 
 const $ = (id) => document.getElementById(id);
 const COLORS = { read: [27, 79, 204], change: [168, 92, 0], waiting: [116, 51, 184], stopped: [176, 22, 58] };
@@ -13,7 +13,9 @@ history.replaceState(null, '', location.pathname); // keep the key out of the ad
 const canvas = $('scene');
 const ctx = canvas.getContext('2d');
 const cam = new Camera();
-let world = arrange({ tables: [], links: [] });
+let database = { tables: [], links: [] };
+let world = arrange(database);
+let inView = '';
 let all = [];
 let agent = '';
 let at = -1;
@@ -26,16 +28,29 @@ const shown = () => (agent ? all.filter((s) => `${s.client}/${s.session}` === ag
 const kind = (s) => (s.state === 'stopped' || s.state === 'waiting' ? s.state : s.changes ? 'change' : 'read');
 
 const NAMES = {
-  search_schema: 'Looking for the right tables', list_tables: 'Listing the tables', check_sql: 'Checking a query without running it', database_doctor: 'Checking the health of the database',
-  check_access: 'Checking what it may do', live_activity: 'Looking at current activity', business_knowledge: 'Looking up business terms', check_migration: 'Reviewing a migration',
+  search_schema: 'Finding the right tables', list_tables: 'Seeing which tables you have', check_sql: 'Checking a query before running it', database_doctor: 'Giving your database a check-up',
+  check_access: 'Checking what it’s allowed to do', live_activity: 'Seeing what’s running right now', business_knowledge: 'Looking up what your words mean', check_migration: 'Looking over a change to your tables',
 };
 function title(s) {
   if (s.why) return s.why;
   if (NAMES[s.tool]) return NAMES[s.tool];
   const names = s.tables.map((t) => t.split('.').pop()).slice(0, 3).join(', ');
-  return names ? `${s.changes ? 'Changing' : 'Reading'} ${names}` : `Using ${s.tool}`;
+  return names ? `${s.changes ? 'Changing' : 'Having a look at'} ${names}` : `Using ${s.tool}`;
 }
-const STATES = { running: 'working', done: 'done', stopped: 'stopped', waiting: 'waiting for a person' };
+// One line in the voice of a friend: easy-going, or calm when something is
+// stopped. It says only what this page knows for certain.
+function mood(s) {
+  if (!s) return 'All quiet. Ask your AI something and watch it get to work.';
+  if (s.state === 'waiting') return 'This one needs your yes or no, over in your AI tool. The change is on hold until then.';
+  if (s.state === 'running') return 'On it. Give it a moment.';
+  if (s.state === 'stopped') {
+    return /read-only transaction/.test(s.message) ? 'Don’t worry, nothing changed. Your AI can only read here.' : 'This one didn’t go through. The reason is in the list.';
+  }
+  if (s.rows === 0) return 'Done. No rows this time.';
+  if (s.rows > 0) return `Done. ${s.rows.toLocaleString()} ${s.rows === 1 ? 'row' : 'rows'}.`;
+  return 'Okay, that step’s done.';
+}
+const STATES = { running: 'on it', done: 'done', stopped: 'stopped', waiting: 'needs a yes or no' };
 function facts(s) {
   return [s.tool, STATES[s.state], s.rows !== undefined && `${s.rows} ${s.rows === 1 ? 'row' : 'rows'}`, s.ms !== undefined && (s.ms < 1000 ? `${s.ms} ms` : `${(s.ms / 1000).toFixed(1)} s`)].filter(Boolean).join(', ');
 }
@@ -46,9 +61,23 @@ function stop(s) {
   return n ? { x: n.x, y: n.h + 0.45, z: n.z } : { ...REST, y: Math.min(3.4, 1.4 + world.radius * 0.25) };
 }
 
+// Tables stay in view once used, so the scene changes only for a new table.
+function focus() {
+  const used = [...new Set(shown().slice(-60).flatMap((s) => s.tables))].slice(-40);
+  const next = [...used].sort().join('\n');
+  if (next === inView && world.nodes.length) return;
+  inView = next;
+  world = arrange(choose(database, used), world.byId);
+  cam.fit(world.radius, canvas.clientWidth, canvas.clientHeight);
+  const hidden = database.tables.length - world.nodes.length;
+  $('scope').textContent = hidden > 0 ? `Showing ${world.nodes.length} of ${database.tables.length.toLocaleString()} tables: ${used.length ? 'the ones it used, and those linked to them' : 'your biggest ones'}.` : '';
+}
+
 function renderList() {
   const list = shown();
+  focus();
   $('empty').hidden = list.length > 0;
+  $('steps').hidden = !list.length;
   const nearEnd = $('steps').scrollHeight - $('steps').scrollTop - $('steps').clientHeight < 80;
   $('steps').replaceChildren(...list.map((s, i) => {
     const li = document.createElement('li');
@@ -73,7 +102,8 @@ function renderList() {
   $('scrub').max = Math.max(0, list.length - 1);
   $('scrub').value = Math.max(0, at);
   $('scrub').setAttribute('aria-valuetext', list[at] ? `Step ${at + 1} of ${list.length}: ${title(list[at])}` : 'No steps');
-  $('now').textContent = list[at] ? title(list[at]) : 'Waiting for the first step';
+  $('now').textContent = list[at] ? title(list[at]) : 'Ready when you are';
+  $('mood').textContent = mood(list[at]);
   $('live').setAttribute('aria-pressed', String(live));
   $('play').textContent = playing ? 'Pause' : 'Replay';
   $('play').disabled = !list.length;
@@ -97,6 +127,7 @@ $('play').addEventListener('click', () => {
   }, 1500);
   renderList();
 });
+for (const id of ['how', 'how-empty']) $(id).addEventListener('click', () => $('help').showModal());
 $('scrub').addEventListener('input', (e) => { pause(); go(Number(e.target.value)); });
 $('who').addEventListener('change', (e) => { agent = e.target.value; pause(); live = true; at = -1; go(shown().length - 1); });
 
@@ -193,7 +224,7 @@ async function follow() {
   for (;;) {
     try {
       const res = await get('steps');
-      if (res.status === 401) { askKey('The key has changed. Enter the new one.'); return; }
+      if (res.status === 401) { askKey('The key has changed. Pop in the new one and you’re back.'); return; }
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       all = [];
       let rest = '';
@@ -207,7 +238,8 @@ async function follow() {
         if (fresh.length) { if (live) go(shown().length - 1); else renderList(); }
       }
     } catch { /* the server restarted or the network dropped */ }
-    $('now').textContent = 'Connection lost. Trying again.';
+    $('now').textContent = 'Lost the connection';
+    $('mood').textContent = 'Hang on, trying again.';
     await new Promise((r) => setTimeout(r, 2000));
   }
 }
@@ -220,14 +252,17 @@ function askKey(problem = '') {
 async function start() {
   if (!key) { askKey(); return; }
   let res;
-  try { res = await get('graph'); } catch { askKey('The server did not answer. Check that it is running.'); return; }
-  if (res.status === 401) { askKey('That key is not right.'); return; }
+  try { res = await get('graph'); } catch { askKey('The server isn’t answering. Check that it’s running, then try again.'); return; }
+  if (res.status === 401) { askKey('That key doesn’t match. Check that it’s the mirror key, not the AI’s key.'); return; }
   const data = await res.json();
   if (!res.ok) { askKey(data.error); return; }
   sessionStorage.setItem('mirror-key', key);
   $('gate').hidden = true; $('view').hidden = false;
-  world = arrange(data);
-  cam.fit(world.radius, canvas.clientWidth, canvas.clientHeight);
+  database = data;
+  inView = '';
+  $('ask-http').hidden = !data.connect;
+  $('ask-stdio').hidden = data.connect;
+  $('command').textContent = `claude mcp add --transport http aimirror ${location.origin}/mcp --header "x-api-key: YOUR_KEY"`;
   resize();
   renderList();
   follow();

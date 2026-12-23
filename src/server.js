@@ -38,7 +38,7 @@ const LOG_QUERIES = process.env.LOG_QUERIES === 'true';
 morgan.token('path', (req) => (req.originalUrl || req.url).split('?')[0]);
 app.use(morgan(':remote-addr [:date[iso]] ":method :path" :status :res[content-length] - :response-time ms'));
 
-if (MIRROR) app.use('/mirror', mirrorRoutes());
+if (MIRROR) app.use('/mirror', mirrorRoutes({ connect: true }));
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok' });

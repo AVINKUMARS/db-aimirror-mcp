@@ -1,12 +1,29 @@
+// Picks what to draw: the tables the agent used and the ones linked to them,
+// or the largest tables before it has used any.
+// A large database would otherwise be a cloud of dots.
+export function choose(graph, used, limit = 24) {
+  const known = new Map(graph.tables.map((t) => [t.id, t]));
+  const picked = new Set(used.filter((id) => known.has(id)));
+  const near = graph.links.flatMap((l) => (picked.has(l.source) ? [l.target] : picked.has(l.target) ? [l.source] : []))
+    .filter((id) => known.has(id) && !picked.has(id)).sort((a, b) => known.get(b).rows - known.get(a).rows);
+  for (const id of picked.size ? near : known.keys()) {
+    if (picked.size >= limit) break;
+    picked.add(id);
+  }
+  return { tables: [...picked].map((id) => known.get(id)), links: graph.links.filter((l) => picked.has(l.source) && picked.has(l.target)) };
+}
+
 // A small 3D engine on a 2D canvas: enough for boxes, arcs and one light.
 const LIFT = 0.55;
 
 // Places linked tables near each other. The same schema always looks the same.
-export function arrange(graph) {
+// Tables that were already in view start where they were.
+export function arrange(graph, before = new Map()) {
   const nodes = graph.tables.map((t, i) => {
     const angle = i * 2.399963;
     const radius = 1.5 * Math.sqrt(i + 0.6);
-    return { ...t, x: Math.cos(angle) * radius, z: Math.sin(angle) * radius, h: 0.35 + 0.42 * Math.log10(t.rows + 1), w: t.view ? 0.34 : 0.46 };
+    const old = before.get(t.id);
+    return { ...t, x: old?.x ?? Math.cos(angle) * radius, z: old?.z ?? Math.sin(angle) * radius, h: 0.35 + 0.42 * Math.log10(t.rows + 1), w: t.view ? 0.34 : 0.46 };
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const links = graph.links.map((l) => [byId.get(l.source), byId.get(l.target)]).filter(([a, b]) => a && b && a !== b);
@@ -45,7 +62,7 @@ export class Camera {
 
   resize(width, height) {
     this.cx = width / 2;
-    this.cy = height * 0.53;
+    this.cy = height * (height < 600 ? 0.6 : 0.53);
     this.focal = Math.min(width, height) * 1.15;
     this.update();
   }
