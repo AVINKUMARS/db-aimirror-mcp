@@ -10,12 +10,18 @@
   "version": "3.0.1",
   "packages": [
     {
-      "registryType": "npm",
-      "identifier": "postgres-warden-mcp",
-      "version": "3.0.1",
+      "registryType": "oci",
+      "identifier": "ghcr.io/scalingwolf/postgres-warden-mcp:3.0.1",
+      "runtimeHint": "docker",
       "transport": {
         "type": "stdio"
       },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "--stdio"
+        }
+      ],
       "environmentVariables": [
         {
           "name": "DATABASE_URL",
@@ -34,12 +40,6 @@
           "description": "Per-statement timeout in milliseconds",
           "format": "number",
           "default": "30000"
-        }
-      ],
-      "packageArguments": [
-        {
-          "type": "positional",
-          "value": "--stdio"
         }
       ]
     }
