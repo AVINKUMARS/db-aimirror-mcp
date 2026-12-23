@@ -1,4 +1,4 @@
-# ScalingWolf MCP Gateway
+# Postgres Warden MCP
 
 A self-hosted [MCP](https://modelcontextprotocol.io) server that lets AI agents inspect, query and (optionally) change a PostgreSQL or Supabase database. It serves Streamable HTTP and legacy SSE.
 
@@ -7,8 +7,8 @@ A self-hosted [MCP](https://modelcontextprotocol.io) server that lets AI agents 
 ## Quick start
 
 ```bash
-git clone https://github.com/scalingwolf/mcp-server.git
-cd mcp-server
+git clone https://github.com/scalingwolf/postgres-warden-mcp.git
+cd postgres-warden-mcp
 cp .env.example .env    # set DATABASE_URL and MCP_API_KEY
 npm install
 npm start
@@ -128,8 +128,8 @@ Note the URL ends in `/mcp` (Streamable HTTP), not `/sse`. Antigravity will not 
 ## Deployment
 
 ```bash
-docker build -t mcp-postgres .
-docker run -p 3000:3000 --env-file .env mcp-postgres
+docker build -t postgres-warden-mcp .
+docker run -p 3000:3000 --env-file .env postgres-warden-mcp
 ```
 
 Any Docker host works, including Coolify.
