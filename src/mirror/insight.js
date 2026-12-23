@@ -115,7 +115,7 @@ async function checkHealth() {
       count(*) FILTER (WHERE state IS NULL)::int AS hidden
     FROM pg_stat_activity WHERE datname = current_database() AND ${CLIENTS} AND pid <> pg_backend_pid()`);
   const biggest = await rows(`SELECT n.nspname || '.' || c.relname AS table, pg_total_relation_size(c.oid)::float8 AS size, greatest(c.reltuples, 0)::float8 AS rows
-    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'r' AND ${OURS} ORDER BY c.relpages DESC LIMIT 6`);
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'r' AND ${OURS} ORDER BY size DESC LIMIT 6`);
   const cleanup = await rows(`SELECT schemaname || '.' || relname AS table, round(100.0 * n_dead_tup / (n_live_tup + n_dead_tup))::int AS percent
     FROM pg_stat_user_tables WHERE n_dead_tup > 10000 AND n_dead_tup > 0.2 * n_live_tup ORDER BY n_dead_tup DESC LIMIT 5`);
   const scanned = await rows(`SELECT schemaname || '.' || relname AS table, seq_scan::float8 AS times, n_live_tup::float8 AS rows
