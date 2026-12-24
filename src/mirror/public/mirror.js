@@ -1,7 +1,7 @@
 import { blockView, count, details, friendly, h, healthView, hint, time } from './details.js';
 import { chart, series } from './chart.js';
 import { report } from './report.js';
-import { along, arrange, Camera, choose, draw, layersOf, pace, pick, stackHeight } from './space.js';
+import { along, arrange, Camera, choose, draw, findTables, layersOf, pace, pick, stackHeight } from './space.js';
 import { aim, drawWolf, leap, react, REACT_MS, REACTIONS } from './wolf.js';
 
 const $ = (id) => document.getElementById(id);
@@ -566,6 +566,7 @@ function tell(hit, e) {
 canvas.addEventListener('pointerleave', () => { $('hover').hidden = true; point(undefined); });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.08 : 0.93); }, { passive: false });
 canvas.addEventListener('keydown', (e) => {
+  if (e.key === '/') { e.preventDefault(); search.focus(); return; }
   const act = { ArrowLeft: () => turn(-0.12, 0), ArrowRight: () => turn(0.12, 0), ArrowUp: () => turn(0, 0.08), ArrowDown: () => turn(0, -0.08), '+': () => zoom(0.9), '=': () => zoom(0.9), '-': () => zoom(1.1) }[e.key];
   if (act) { e.preventDefault(); act(); return; }
   if (/^[np]$/i.test(e.key) && !e.ctrlKey && !e.metaKey && world.nodes.length) {
@@ -613,6 +614,28 @@ $('save').addEventListener('click', () => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 });
+
+// Type a few letters, press Enter, and the camera goes to the table.
+const search = $('find-text');
+function lookUp() {
+  const ids = findTables(search.value, database.tables, name);
+  $('found').hidden = !search.value.trim();
+  $('found').replaceChildren(...(ids.length ? ids.map((id) => h('li', {}, h('button', { type: 'button', title: id, on: { click: () => pickFound(id) } }, name(id), h('small', {}, id)))) : [h('li', {}, 'No table with that name')]));
+  return ids;
+}
+function pickFound(id) { search.value = ''; $('found').hidden = true; visit(id); canvas.focus(); }
+search.addEventListener('input', lookUp);
+search.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { const [first] = lookUp(); if (first) pickFound(first); }
+  if (e.key === 'Escape') { search.value = ''; $('found').hidden = true; }
+  if (e.key === 'ArrowDown') { e.preventDefault(); $('found').querySelector('button')?.focus(); }
+});
+$('found').addEventListener('keydown', (e) => {
+  const to = { ArrowDown: 'nextElementSibling', ArrowUp: 'previousElementSibling' }[e.key];
+  if (to) { e.preventDefault(); (e.target.closest('li')[to]?.querySelector('button') ?? search).focus(); }
+  if (e.key === 'Escape') { $('found').hidden = true; search.focus(); }
+});
+document.addEventListener('pointerdown', (e) => { if (!$('find').contains(e.target)) $('found').hidden = true; });
 
 let checking;
 async function checkHealth() {

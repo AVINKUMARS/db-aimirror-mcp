@@ -343,3 +343,16 @@ export function along(from, to, t, span = Math.hypot(to.x - from.x, to.z - from.
 
 // How long a live step stays before the next. When many wait, it hurries.
 export const pace = (waiting) => (waiting > 12 ? 180 : waiting > 5 ? 450 : 1300);
+
+// The tables that best match what a person typed: exact, then start, then part.
+export function findTables(text, tables, name = (id) => id, most = 8) {
+  const words = text.toLowerCase().split(/[\s_.:]+/).filter(Boolean);
+  if (!words.length) return [];
+  const whole = words.join(' ');
+  return tables.map((t) => {
+    const plain = `${t.id} ${name(t.id)}`.toLowerCase().replace(/[_.:]+/g, ' ');
+    const own = t.name.toLowerCase().replace(/_+/g, ' ');
+    if (!words.every((w) => plain.includes(w))) return undefined;
+    return { id: t.id, rows: t.rows, rank: own === whole || t.id.toLowerCase() === text.trim().toLowerCase() ? 0 : own.startsWith(whole) ? 1 : own.includes(whole) ? 2 : 3 };
+  }).filter(Boolean).sort((a, b) => a.rank - b.rank || b.rows - a.rows).slice(0, most).map((t) => t.id);
+}
