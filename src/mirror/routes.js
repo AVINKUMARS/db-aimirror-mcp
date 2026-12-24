@@ -52,7 +52,7 @@ export function mirrorRoutes({ connect = false } = {}) {
   }));
   router.get('/steps/:id/others', allowed, answer((req) => {
     const step = find(req);
-    return step && others([...new Set([...step.tables, ...(step.plan?.reads ?? []).map((r) => r.table)])]);
+    return step && !step.source && others([...new Set([...step.tables, ...(step.plan?.reads ?? []).map((r) => r.table)])]);
   }));
   if (MIRROR_RESULTS) router.get('/steps/:id/table', allowed, answer(async (req) => tableOf(Number(req.params.id))));
   // One JSON object per line. Read with fetch, so the key stays out of the URL.

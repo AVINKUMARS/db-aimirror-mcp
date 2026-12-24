@@ -18,7 +18,7 @@ export const bytes = (n) => {
   return `${n < 10 && i ? n.toFixed(1) : Math.round(n)} ${units[i]}`;
 };
 export const friendly = (id) => {
-  const name = id.split('.').pop();
+  const name = id.split(/[.:]/).pop();
   const words = name.replace(/^(vw|v|mv|tbl)_/i, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_+/g, ' ').trim() || name;
   return words[0].toUpperCase() + words.slice(1);
 };
@@ -68,7 +68,7 @@ export function details(s, { name, rowsOf, baseTables, isView, ask, openTable, v
       })),
       h('ul', { className: 'key' }, parts.map(([label, ms, kind]) => h('li', { className: kind }, `${label}: ${time(ms)}`))),
       p('Database time includes the trip there and back.'),
-      s.plan?.reads.length ? [button, compare] : null));
+      s.plan?.reads.length && !s.source ? [button, compare] : null));
   }
 
   if (s.plan?.reads.length) {
@@ -79,8 +79,8 @@ export function details(s, { name, rowsOf, baseTables, isView, ask, openTable, v
     out.push(fold('plan', summary,
       h('ul', {}, s.plan.reads.map((r) => h('li', {}, `${name(r.table)}: ${r.index ? `found through the index ${r.index}` : r.start ? 'read only until it had enough rows' : r.whole ? `read from top to bottom${rowsOf(r.table) < BIG ? ', it’s small' : ''}` : 'read'}`))),
       s.plan.ideas.map((i) => [p(i.tested ? 'This index would make it cheaper. PostgreSQL tested the idea without building it:' : 'This index might help. It’s an idea from the query plan and hasn’t been tested:'), h('pre', {}, i.statement)]),
-      whole.length && !s.plan.ideas.length ? p('Nothing to fix by adding an index here. If it only needed some of the rows, a filter would help.') : null,
-      p('This is PostgreSQL’s plan for the query, looked up right after it ran.')));
+      whole.length && !s.plan.ideas.length && !s.source ? p('Nothing to fix by adding an index here. If it only needed some of the rows, a filter would help.') : null,
+      p('This is the database’s own plan for the query, looked up right after it ran.')));
   }
 
   if (s.sent) {
@@ -127,7 +127,7 @@ function comparison({ missing, queries, hidden, typical }, s) {
 // An open block as text: the same facts as the layers in 3D, and more.
 export function blockView(b, { id, name, steps, title, incoming, visit, toStep, back, friendlyNames }) {
   const p = (text, props = {}) => h('p', props, text);
-  const size = b.view ? 'This is a view. It stores no rows itself.' : `About ${count(b.rows)} rows${b.size === null ? '' : `, ${bytes(b.size)}`}, ${b.indexes} ${b.indexes === 1 ? 'index' : 'indexes'}.`;
+  const size = b.view ? 'This is a view. It stores no rows itself.' : `About ${count(b.rows)} rows${b.size === null ? '' : `, ${bytes(b.size)}`}${b.indexes === undefined ? '' : `, ${b.indexes} ${b.indexes === 1 ? 'index' : 'indexes'}`}.`;
   const go = (t, text) => h('li', {}, h('button', { type: 'button', on: { click: () => visit(t) } }, text));
   const outgoing = b.columns.filter((c) => c.link && c.link !== id);
   const used = b.columns.filter((c) => c.used);
@@ -152,6 +152,36 @@ export function blockView(b, { id, name, steps, title, incoming, visit, toStep, 
 }
 
 export function healthView(d, name) {
+  const several = Number(d.postgres) + d.sources.length > 1;
+  return [
+    ...(d.postgres ? [several && h('h2', {}, 'PostgreSQL'), ...postgresHealth(d, name)] : []),
+    ...d.sources.flatMap((s) => [several && h('h2', {}, `${friendly(s.id)}, ${s.kind}`), ...sourceHealth(s, (t) => name(`${s.id}:${t}`))]),
+  ].filter(Boolean);
+}
+
+function sizes(tables, name) {
+  const measure = (t) => t.size ?? t.rows;
+  const largest = Math.max(1, ...tables.map(measure));
+  return h('ul', { className: 'sizes' }, tables.map((t) => {
+    const bar = h('span', { className: 'size' });
+    bar.style.width = `${Math.max(1, (100 * measure(t)) / largest)}%`;
+    return h('li', { title: t.table }, h('span', {}, name(t.table)), h('span', {}, `${t.size === undefined ? '' : `${bytes(t.size)}, `}about ${count(t.rows)} rows`), h('span', { className: 'track' }, bar));
+  }));
+}
+
+// What any other database can report: size, notes and its biggest tables.
+function sourceHealth({ none, error, size, notes = [], biggest = [], kind }, name) {
+  if (error) return [h('p', {}, `Couldn’t check just now. ${error}`)];
+  if (none) return [h('p', {}, `There’s no health check for ${kind} yet.`)];
+  return [
+    h('p', { className: 'verdict' }, notes.some((n) => n.urgent) ? 'This needs a look now.' : notes.length ? 'Running fine. Something to tidy up when you have time.' : 'All good here.'),
+    ...notes.map((n) => h('details', {}, h('summary', {}, n.title), h('p', {}, n.text))),
+    size !== undefined && h('dl', {}, h('dt', {}, 'Database size'), h('dd', {}, bytes(size))),
+    biggest.length > 0 && h('h3', {}, 'Biggest tables'), biggest.length > 0 && sizes(biggest, name),
+  ].filter(Boolean);
+}
+
+function postgresHealth(d, name) {
   const p = (text) => h('p', {}, text);
   const items = (rows, text) => h('ul', {}, rows.map((r) => h('li', {}, text(r))));
   const finding = (bad, summary, ...body) => bad && h('details', {}, h('summary', {}, summary), ...body);
@@ -168,7 +198,6 @@ export function healthView(d, name) {
     finding(d.cleanup.length, `${n(d.cleanup.length, 'table needs', 'tables need')} a clean-up`, p('They hold many old row versions. VACUUM clears them.'), items(d.cleanup, (t) => `${name(t.table)}: ${t.percent}% old rows`)),
     finding(d.unused.length, `${n(d.unused.length, 'large index has', 'large indexes have')} not been used`, p('Counted since the statistics were last reset. Check your replicas and month-end jobs before removing one.'), items(d.unused, (i) => `${i.index}: ${bytes(i.size)}`)),
   ].filter(Boolean);
-  const largest = d.biggest[0]?.size || 1;
   return [
     h('p', { className: 'verdict' }, urgent.length ? 'This needs a look now.' : later.length ? 'Running fine. A few things to tidy up when you have time.' : 'All good here.'),
     ...urgent, ...later,
@@ -177,11 +206,7 @@ export function healthView(d, name) {
       h('dt', {}, 'Connections'), h('dd', {}, `${d.connections} of ${d.most_connections}`),
       d.memory !== null && [h('dt', {}, 'Read from memory'), h('dd', {}, `${d.memory}%`)]),
     h('h3', {}, 'Biggest tables'),
-    h('ul', { className: 'sizes' }, d.biggest.map((t) => {
-      const bar = h('span', { className: 'size' });
-      bar.style.width = `${Math.max(1, (100 * t.size) / largest)}%`;
-      return h('li', { title: t.table }, h('span', {}, name(t.table)), h('span', {}, `${bytes(t.size)}, about ${count(t.rows)} rows`), h('span', { className: 'track' }, bar));
-    })),
+    sizes(d.biggest, name),
     d.hidden > 0 && h('p', { className: 'quiet' }, `This login can’t see what ${n(d.hidden, 'other session is', 'other sessions are')} running, so slow queries there aren’t counted.`),
   ].flat().filter(Boolean);
 }
