@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -90,6 +90,29 @@ test('mirror: tables of a source keep apart from other databases', { skip }, asy
 test('mirror: a source with only the required functions still shows its tables', async () => {
   const graph = await sourceGraph({ id: 'crm', listTables: async () => [{ name: 'people', type: 'table' }] });
   assert.deepEqual(graph.tables, [{ id: 'crm:people', schema: 'crm', name: 'people', rows: 0, view: false, source: 'crm' }]);
+});
+
+test('sqlite: health finds a damaged file and broken links', { skip }, async () => {
+  const check = async (name, sql, damage) => {
+    const file = resolve(dir, `${name}.db`);
+    const db = new sqlite.DatabaseSync(file, { enableForeignKeyConstraints: false });
+    db.exec(sql);
+    db.close();
+    if (damage) await writeFile(file, damage(await readFile(file)));
+    return (await (await openSource(name, `sqlite://${file}`)).health()).notes;
+  };
+  const people = 'PRAGMA page_size = 4096; CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT); WITH RECURSIVE g(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM g WHERE i < 5000) INSERT INTO people SELECT i, \'name \' || i FROM g;';
+  const links = `${people} CREATE TABLE visits (id INTEGER PRIMARY KEY, person INT REFERENCES people(id)); INSERT INTO visits VALUES (1, 7), (2, NULL);`;
+  assert.deepEqual(await check('healthy', links), []);
+  const [damage, ...more] = await check('damaged', people, (bytes) => bytes.fill(255, 5 * 4096, 6 * 4096));
+  assert.deepEqual(more, []);
+  assert.equal(damage.urgent, true);
+  assert.match(damage.title, /damaged/);
+  // The first table links to a column that is not unique, which SQLite cannot check.
+  const [lost, ...rest] = await check('lost', `${links} CREATE TABLE codes (id INTEGER PRIMARY KEY, code INT); CREATE TABLE badly_linked (id INTEGER PRIMARY KEY, code INT REFERENCES codes(code)); INSERT INTO badly_linked VALUES (1, 1); INSERT INTO visits VALUES (3, 9999);`);
+  assert.deepEqual(rest, []);
+  assert.equal(lost.title, '1 table has broken links');
+  assert.match(lost.text, /^visits\./);
 });
 
 test('server: runs without PostgreSQL', { skip }, async () => {
