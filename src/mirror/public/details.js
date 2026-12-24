@@ -32,6 +32,7 @@ const wholeReads = (s, rowsOf) => (s.plan?.reads ?? []).filter((r) => r.whole &&
 export function hint(s, rowsOf) {
   if (s.slow === 'blocked') return 'Stuck: someone else has this data locked';
   if (s.slow) return 'Still going, taking its time';
+  if (s.orders) return 'Found text that gives orders to an AI';
   if (s.plan?.ideas.length) return 'Could be faster with an index';
   if (s.sent?.tokens >= LARGE_ANSWER) return `Sent a lot to the AI, about ${count(s.sent.tokens)} tokens`;
   return '';
@@ -46,6 +47,9 @@ export function details(s, { name, rowsOf, baseTables, isView, ask, openTable, v
   const p = (text) => h('p', {}, text);
   const out = [];
   if (s.message) out.push(h('p', { className: 'why-stopped' }, s.message));
+  if (s.orders) {
+    out.push(fold('orders', 'This data has text that gives orders to an AI', p('Someone may have written it to trick your AI, or it may be harmless. Your AI was told to treat it as data and not to follow it. Have a look at who can write to this table.')));
+  }
   if (s.shown !== undefined) {
     out.push(h('button', { type: 'button', className: 'open-table', on: { click: openTable } }, `Open the ${s.chart ? 'chart' : 'table'}, ${count(s.shown)} ${s.shown === 1 ? 'row' : 'rows'}`));
   }

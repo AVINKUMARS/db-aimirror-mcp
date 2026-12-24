@@ -20,7 +20,7 @@ To pick one up, open an issue with its number so nobody does it twice. Extension
 | 7 | Undo a change | Open |
 | 8 | Emergency stop | Works: `STOP_FILE` |
 | 9 | Rate limits | Works: `RATE_LIMIT_PER_MINUTE` |
-| 10 | Prompt-injection scanner | Open |
+| 10 | Prompt-injection scanner | Works: a warning on results that read like orders, basic |
 
 ## Privacy
 
