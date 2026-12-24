@@ -152,7 +152,7 @@ To pick one up, open an issue with its number so nobody does it twice. Extension
 | 94 | MongoDB | Ready to build: one file |
 | 95 | BigQuery and Snowflake | Ready to build: one file each |
 | 96 | Several databases at once | Works: `SOURCES` |
-| 97 | Read replica routing | Open |
+| 97 | Read replica routing | Works: `READ_DATABASE_URL` |
 | 98 | Extension system | Works: [extending.md](extending.md) |
 | 99 | npm package | Open |
 | 100 | One-click install | Open |

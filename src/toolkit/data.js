@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { maskText } from '../safety/mask.js';
-import { guarded, ident, ok, rows, tableColumns } from './common.js';
+import { dataRows as rows, guarded, ident, ok, tableColumns } from './common.js';
 
 const SCAN_LIMIT = 100_000;
 const FORMATS = {

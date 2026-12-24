@@ -1,4 +1,4 @@
-import { readOnlyQuery } from '../db.js';
+import { readOnlyQuery, readQuery } from '../db.js';
 
 export const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data) }] });
 export const err = (message) => ({ isError: true, content: [{ type: 'text', text: message }] });
@@ -7,6 +7,9 @@ export const trimSql = (sql) => sql.trim().replace(/;\s*$/, '');
 export const USER_SCHEMAS = `n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'`;
 
 export const rows = async (sql, params) => (await readOnlyQuery(sql, params)).rows;
+
+// For scans of the data itself: these go to the read replica, if there is one.
+export const dataRows = async (sql, params) => (await readQuery(sql, params)).rows;
 
 export const guarded = (name, fn) => async (args, extra) => {
   try {

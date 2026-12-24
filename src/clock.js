@@ -13,14 +13,14 @@ export async function timed(work, last) {
   try { return await work(); } finally { if (!--call.open) call.ms += performance.now() - call.since; }
 }
 
-export function timeQueries(client) {
+export function timeQueries(client, { keepPid = true } = {}) {
   const query = client.query.bind(client);
   client.query = (...args) => {
     const call = clock.getStore();
     if (!call) return query(...args);
     const text = typeof args[0] === 'string' ? args[0] : args[0]?.text ?? '';
     const values = args[0]?.values ?? (Array.isArray(args[1]) ? args[1] : undefined);
-    call.pid = client.processID;
+    if (keepPid) call.pid = client.processID;
     const read = text.replace(/^DECLARE \w+ NO SCROLL CURSOR FOR /, '');
     if (/^[\s(]*(select|with|values|table)\b/i.test(read.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, ' '))) call.last = { sql: read, params: values };
     // Queries that run side by side count once.
