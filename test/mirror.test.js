@@ -7,7 +7,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { tablesIn } from '../src/mirror/events.js';
 import { arrange, choose, inside, layersOf, pick, settle } from '../src/mirror/public/space.js';
-import { aim, LAND, leap } from '../src/mirror/public/wolf.js';
+import { aim, LAND, leap, react, REACT_MS, REACTIONS } from '../src/mirror/public/wolf.js';
 
 const url = process.env.TEST_DATABASE_URL;
 const PORT = 3977;
@@ -291,4 +291,8 @@ test('the wolf flies away from the pull, to the table in that direction', () => 
   assert.equal(aim(start, { x: 40, y: 100 }, spots), 'far right');
   assert.equal(leap(0).fly, 0);
   assert.equal(leap(LAND).fly, 1);
+  for (const kind of REACTIONS) {
+    assert.ok(REACT_MS[kind] > 0);
+    for (const t of [0, 1]) assert.ok(Math.abs(react(kind, t).hop) < 1e-9 && Math.abs(Math.sin(react(kind, t).tilt)) < 1e-9, `${kind} must start and end at rest`);
+  }
 });

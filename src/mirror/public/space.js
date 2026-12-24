@@ -211,7 +211,7 @@ export function draw(ctx, cam, world, scene, size) {
 
   const used = [];
   const hulls = [];
-  const stand = (t) => { targets.push(t); used.push({ x: t.x - t.r * 0.9, y: t.y - t.r * 1.2, w: t.r * 1.8, h: t.r * 2.2 }); };
+  const stand = (t) => { targets.push(t); used.push({ x: t.x - t.r * 0.8, y: t.y - t.r * 1.3, w: t.r * 1.6, h: t.r * 2.2 }); };
   ctx.textBaseline = 'middle';
   for (const o of open.values()) {
     const n = world.byId.get(o.id);
@@ -333,6 +333,7 @@ export function draw(ctx, cam, world, scene, size) {
     ctx.fillStyle = rgb(INK, strong ? 1 : 0.75);
     ctx.fillText(n.label ?? n.name, spot.x + spot.w / 2, spot.y + 10.5);
   }
+  targets.find((t) => t.type === 'wolf')?.speak?.();
   return targets;
 }
 
