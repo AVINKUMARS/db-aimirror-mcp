@@ -48,8 +48,7 @@ export function details(s, { name, rowsOf, baseTables, isView, ask, openTable, v
   const out = [];
   if (s.message) out.push(h('p', { className: 'why-stopped' }, s.message));
   if (s.orders) {
-    out.push(fold('orders', 'This data has text that gives orders to an AI',
-      p('Someone may have written it to steer an AI that reads this data. It was not followed, and it is shown to you in the conversation, word for word.')));
+    out.push(fold('orders', 'This data has text that gives orders to an AI', p('Someone may have written it to trick your AI, or it may be harmless. Your AI was told to treat it as data and not to follow it. Have a look at who can write to this table.')));
   }
   if (s.shown !== undefined) {
     out.push(h('button', { type: 'button', className: 'open-table', on: { click: openTable } }, `Open the ${s.chart ? 'chart' : 'table'}, ${count(s.shown)} ${s.shown === 1 ? 'row' : 'rows'}`));
