@@ -1,5 +1,6 @@
 import { blockView, count, details, friendly, h, healthView, hint, time } from './details.js';
 import { chart, series } from './chart.js';
+import { report } from './report.js';
 import { along, arrange, Camera, choose, draw, layersOf, pace, pick, stackHeight } from './space.js';
 import { aim, drawWolf, leap, react, REACT_MS, REACTIONS } from './wolf.js';
 
@@ -154,6 +155,7 @@ function renderList() {
   $('pop').textContent = list[at]?.chart ? 'Open the chart' : 'Open the table';
   const inDb = list.reduce((n, s) => n + (s.db ?? 0), 0);
   const sent = list.reduce((n, s) => n + (s.sent?.tokens ?? 0), 0);
+  $('save').hidden = !list.length;
   $('totals').textContent = list.length ? `So far: ${count(list.length)} ${list.length === 1 ? 'step' : 'steps'}, ${time(inDb)} in the database, about ${count(sent)} tokens to the AI.` : '';
   if (block) { paint(); renderBlock(); }
   for (const n of world.nodes) n.label = name(n.id);
@@ -605,6 +607,12 @@ async function popOut(s) {
   } catch (e) { $('table-note').textContent = e.message; }
 }
 $('pop').addEventListener('click', () => popOut(shown()[at]));
+
+$('save').addEventListener('click', () => {
+  const link = h('a', { href: URL.createObjectURL(new Blob([report(shown(), { title, name })], { type: 'text/markdown' })), download: `ai-mirror-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.md` });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+});
 
 let checking;
 async function checkHealth() {
