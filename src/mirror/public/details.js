@@ -47,7 +47,7 @@ export function details(s, { name, rowsOf, baseTables, isView, ask, openTable, v
   const out = [];
   if (s.message) out.push(h('p', { className: 'why-stopped' }, s.message));
   if (s.shown !== undefined) {
-    out.push(h('button', { type: 'button', className: 'open-table', on: { click: openTable } }, `Open the table, ${count(s.shown)} ${s.shown === 1 ? 'row' : 'rows'}`));
+    out.push(h('button', { type: 'button', className: 'open-table', on: { click: openTable } }, `Open the ${s.chart ? 'chart' : 'table'}, ${count(s.shown)} ${s.shown === 1 ? 'row' : 'rows'}`));
   }
 
   if (s.ms !== undefined) {

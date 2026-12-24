@@ -1,4 +1,5 @@
 import { blockView, count, details, friendly, h, healthView, hint, time } from './details.js';
+import { chart, series } from './chart.js';
 import { along, arrange, Camera, choose, draw, layersOf, pace, pick, stackHeight } from './space.js';
 import { aim, drawWolf, leap, react, REACT_MS, REACTIONS } from './wolf.js';
 
@@ -90,6 +91,7 @@ function mood(s) {
   if (s.state === 'stopped') {
     return /read-only transaction|^\S+ failed: only SELECT/.test(s.message) ? 'Don’t worry, nothing changed. Your AI can only read here.' : 'This one didn’t go through. The reason is in the list.';
   }
+  if (s.chart) return 'Your chart’s ready. The AI only got a summary.';
   if (s.shown !== undefined) return 'Your table’s ready. The AI only got a summary.';
   if (s.rows === 0) return 'Done. No rows this time.';
   if (s.rows > 0) return `Done. ${s.rows.toLocaleString()} ${s.rows === 1 ? 'row' : 'rows'}.`;
@@ -149,6 +151,7 @@ function renderList() {
   $('now').textContent = list[at] ? title(list[at]) : 'Ready when you are';
   $('mood').textContent = mood(list[at]);
   $('pop').hidden = list[at]?.shown === undefined;
+  $('pop').textContent = list[at]?.chart ? 'Open the chart' : 'Open the table';
   const inDb = list.reduce((n, s) => n + (s.db ?? 0), 0);
   const sent = list.reduce((n, s) => n + (s.sent?.tokens ?? 0), 0);
   $('totals').textContent = list.length ? `So far: ${count(list.length)} ${list.length === 1 ? 'step' : 'steps'}, ${time(inDb)} in the database, about ${count(sent)} tokens to the AI.` : '';
@@ -586,11 +589,15 @@ async function popOut(s) {
   $('table-title').textContent = title(s);
   $('table-note').textContent = 'Getting it…';
   $('table').replaceChildren();
+  $('chart').replaceChildren();
   $('table-box').showModal();
   try {
     const t = await load(`steps/${s.id}/table`);
     $('table-title').textContent = t.title;
     $('table-note').textContent = `${count(t.rows.length)} ${t.rows.length === 1 ? 'row' : 'rows'}${t.more ? ', and there are more' : ''}. The AI didn’t read these rows, only a summary.`;
+    const data = t.chart && series(t);
+    if (data) $('chart').append(chart({ ...data, value: friendlyNames ? friendly(data.value) : data.value }, t.chart, t.title), ...(data.left ? [h('p', {}, `The chart shows the first ${count(data.points.length)}. The table has the rest.`)] : []));
+    else if (t.chart) $('chart').append(h('p', {}, 'There’s no column with numbers to draw.'));
     const numeric = t.columns.map((_, i) => t.rows.some((r) => r[i] !== null) && t.rows.every((r) => r[i] === null || (r[i] !== '' && !Number.isNaN(Number(r[i])))));
     const side = (i) => (numeric[i] ? 'number' : '');
     $('table').replaceChildren(h('thead', {}, h('tr', {}, t.columns.map((c, i) => h('th', { scope: 'col', title: c, className: side(i) }, friendlyNames ? friendly(c) : c)))),

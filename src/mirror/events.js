@@ -99,13 +99,14 @@ const publish = (step) => live.emit('step', step);
 const shownTables = new Map();
 export const watchers = () => live.listenerCount('step') > 0;
 export const tableOf = (id) => shownTables.get(id);
-export function putTable({ title, columns, rows, more }) {
+export function putTable({ title, columns, rows, more, chart }) {
   const step = current.getStore();
   if (!step) return;
   const cell = (v) => (v === null || v === undefined ? null : clean(v instanceof Date ? v.toISOString() : typeof v === 'object' ? JSON.stringify(v) : v, 200));
-  shownTables.set(step.id, { title: clean(title, 80), columns, rows: rows.map((r) => r.map(cell)), more });
+  shownTables.set(step.id, { title: clean(title, 80), columns, rows: rows.map((r) => r.map(cell)), more, chart });
   if (shownTables.size > 20) shownTables.delete(shownTables.keys().next().value);
   step.shown = rows.length;
+  step.chart = chart;
   step.why ||= clean(title, 80);
 }
 
