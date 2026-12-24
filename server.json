@@ -1,17 +1,17 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.scalingwolf/postgres-aimirror-mcp",
-  "title": "Postgres AI Mirror MCP",
-  "description": "Watch AI agents work in your PostgreSQL or Supabase database, live in 3D. Read-only by default.",
+  "name": "io.github.scalingwolf/db-aimirror-mcp",
+  "title": "DB AI Mirror MCP",
+  "description": "Watch AI agents work in PostgreSQL, MySQL or SQLite databases, live in 3D. Read-only by default.",
   "repository": {
-    "url": "https://github.com/scalingwolf/postgres-aimirror-mcp",
+    "url": "https://github.com/scalingwolf/db-aimirror-mcp",
     "source": "github"
   },
-  "version": "4.6.0",
+  "version": "5.0.0",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/scalingwolf/postgres-aimirror-mcp:4.6.0",
+      "identifier": "ghcr.io/scalingwolf/db-aimirror-mcp:5.0.0",
       "runtimeHint": "docker",
       "transport": {
         "type": "stdio"

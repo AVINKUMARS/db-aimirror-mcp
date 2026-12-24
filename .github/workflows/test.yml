@@ -48,5 +48,5 @@ jobs:
           --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t postgres-aimirror-mcp:test .
-      - run: .github/scripts/check-image.sh postgres-aimirror-mcp:test
+      - run: docker build -t db-aimirror-mcp:test .
+      - run: .github/scripts/check-image.sh db-aimirror-mcp:test

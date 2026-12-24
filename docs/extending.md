@@ -1,4 +1,4 @@
-# Extending Postgres AI Mirror
+# Extending DB AI Mirror
 
 The core stays small and does the parts that must not go wrong: read-only execution, approval, masking, cost limits and the audit log. Everything else can be added in two ways, and always passes through that core.
 
@@ -93,7 +93,7 @@ Start with reading. The optional functions can be separate pull requests.
 
 ```bash
 docker run -i --rm -e DATABASE_URL -v /path/extensions:/extensions:ro \
-  -e EXTENSIONS=/extensions/one.mjs ghcr.io/scalingwolf/postgres-aimirror-mcp:latest --stdio
+  -e EXTENSIONS=/extensions/one.mjs ghcr.io/scalingwolf/db-aimirror-mcp:latest --stdio
 ```
 
 ## Compatibility

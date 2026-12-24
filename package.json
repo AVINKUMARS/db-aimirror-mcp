@@ -1,11 +1,11 @@
 {
-  "name": "postgres-aimirror-mcp",
-  "mcpName": "io.github.scalingwolf/postgres-aimirror-mcp",
-  "version": "4.6.0",
+  "name": "db-aimirror-mcp",
+  "mcpName": "io.github.scalingwolf/db-aimirror-mcp",
+  "version": "5.0.0",
   "description": "MCP server for PostgreSQL, MySQL, SQLite and other databases that shows what the AI agent does, live in 3D. Read-only by default.",
   "main": "src/server.js",
   "bin": {
-    "postgres-aimirror-mcp": "src/server.js"
+    "db-aimirror-mcp": "src/server.js"
   },
   "files": [
     "src",
@@ -43,11 +43,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/scalingwolf/postgres-aimirror-mcp.git"
+    "url": "git+https://github.com/scalingwolf/db-aimirror-mcp.git"
   },
-  "homepage": "https://github.com/scalingwolf/postgres-aimirror-mcp#readme",
+  "homepage": "https://github.com/scalingwolf/db-aimirror-mcp#readme",
   "bugs": {
-    "url": "https://github.com/scalingwolf/postgres-aimirror-mcp/issues"
+    "url": "https://github.com/scalingwolf/db-aimirror-mcp/issues"
   },
   "publishConfig": {
     "access": "public"
