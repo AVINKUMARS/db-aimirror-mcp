@@ -112,6 +112,23 @@ function box(ctx, cam, n, tint, amount, mirror) {
   return lid;
 }
 
+// Moves a name to the nearest free place: first to the side, so that it stays
+// next to its own block, then down and up in small steps. Returns false, with
+// the first place kept, when there is none.
+export function settle(spot, clear, { width, bottom }, steps) {
+  const inside = (x) => Math.max(4, Math.min(x, width - spot.w - 4));
+  const shift = spot.w / 2 - 8;
+  const across = steps ? [0, shift, -shift].map((d) => inside(spot.x + d)) : [inside(spot.x)];
+  const start = Math.min(spot.y, bottom - spot.h);
+  for (let i = 0; i <= steps * 2; i++) {
+    spot.y = start + Math.ceil(i / 2) * (spot.h + 2) * (i % 2 ? 1 : -1);
+    if (spot.y < 0 || spot.y + spot.h > bottom) continue;
+    for (spot.x of across) if (clear(spot)) return true;
+  }
+  [spot.x, spot.y] = [across[0], start];
+  return false;
+}
+
 export function draw(ctx, cam, world, scene, size) {
   const { width, height } = size;
   const sky = ctx.createLinearGradient(0, 0, 0, height);
@@ -143,7 +160,7 @@ export function draw(ctx, cam, world, scene, size) {
       ctx.strokeStyle = rgb(t.color); ctx.lineWidth = 2.5;
       ctx.beginPath(); lid.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.stroke();
     }
-    if (t || world.nodes.length <= 30) labels.push({ n, strong: Boolean(t), depth: n.screen[2] });
+    if (t || world.nodes.length <= 30) labels.push({ n, strong: Boolean(t), now: Boolean(t?.ring), depth: n.screen[2] });
   }
 
   for (const arc of scene.arcs) {
@@ -185,18 +202,21 @@ export function draw(ctx, cam, world, scene, size) {
     ctx.fillStyle = rgb(m.color); ctx.beginPath(); ctx.arc(x, spot.y + r, r, 0, 7); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.font = `${m.current ? 15 : 12}px ${scene.face}`; ctx.fillText(m.label, x, spot.y + r + 1);
   }
-  labels.sort((a, b) => b.strong - a.strong || a.depth - b.depth);
-  for (const { n, strong } of labels) {
+  labels.sort((a, b) => b.now - a.now || b.strong - a.strong || a.depth - b.depth);
+  for (const { n, strong, now } of labels) {
     ctx.font = `${strong ? 15 : 13}px ${scene.face}`;
     const w = ctx.measureText(n.label ?? n.name).width + 10;
     const spot = { x: n.screen[0] - w / 2, y: n.bottom + n.w * n.screen[3] * 0.75, w, h: 20 };
-    spot.y = Math.min(spot.y, (size.bottom ?? height) - spot.h);
-    if (!clear(spot)) continue;
+    if (!settle(spot, clear, { width, bottom: size.bottom ?? height }, strong ? 5 : 0) && !now) continue;
     used.push(spot);
+    if (now) { // other names stay off the block the agent is on
+      const half = n.w * n.screen[3] * 1.1;
+      used.push({ x: n.screen[0] - half, y: n.screen[1], w: 2 * half, h: Math.max(0, n.bottom - n.screen[1]) });
+    }
     ctx.fillStyle = strong ? 'rgba(246,248,249,.92)' : 'rgba(223,230,234,.7)';
     ctx.fillRect(spot.x, spot.y, spot.w, spot.h);
     ctx.fillStyle = rgb(INK, strong ? 1 : 0.75);
-    ctx.fillText(n.label ?? n.name, n.screen[0], spot.y + 10.5);
+    ctx.fillText(n.label ?? n.name, spot.x + spot.w / 2, spot.y + 10.5);
   }
 }
 
