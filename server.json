@@ -7,11 +7,11 @@
     "url": "https://github.com/scalingwolf/postgres-aimirror-mcp",
     "source": "github"
   },
-  "version": "4.2.2",
+  "version": "4.2.3",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/scalingwolf/postgres-aimirror-mcp:4.2.2",
+      "identifier": "ghcr.io/scalingwolf/postgres-aimirror-mcp:4.2.3",
       "runtimeHint": "docker",
       "transport": {
         "type": "stdio"

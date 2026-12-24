@@ -1,7 +1,7 @@
 {
   "name": "postgres-aimirror-mcp",
   "mcpName": "io.github.scalingwolf/postgres-aimirror-mcp",
-  "version": "4.2.2",
+  "version": "4.2.3",
   "description": "MCP server for PostgreSQL that shows what the AI agent does, live in 3D. Read-only by default.",
   "main": "src/server.js",
   "bin": {
