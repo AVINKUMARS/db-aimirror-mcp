@@ -90,6 +90,22 @@ export function register(mcp, db, { allowWrites = false } = {}) {
         }
 
         await client.query('BEGIN');
+        if (record) {
+          // The lock makes a second call with this version wait, then see the record.
+          // The table may not exist yet: the first migration can be the one that creates it.
+          await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`apply_migration:${version}`]);
+          const tracked = await client.query(
+            `SELECT to_regclass(format('%I.%I', $1::text, $2::text)) IS NOT NULL AS yes`,
+            [tracking_schema, tracking_table],
+          );
+          if (tracked.rows[0].yes) {
+            const done = await client.query(
+              `SELECT 1 FROM "${tracking_schema}"."${tracking_table}" WHERE version::text = $1`,
+              [version],
+            );
+            if (done.rowCount) throw new Error(`version ${version} is already recorded, so its SQL was not run`);
+          }
+        }
         await client.query(sql);
         if (record) {
           // supabase_migrations.schema_migrations columns: version, statements (text[]), name
@@ -106,8 +122,7 @@ export function register(mcp, db, { allowWrites = false } = {}) {
           const placeholders = insertVals.map((_, i) => `$${i + 1}`).join(', ');
           await client.query(
             `INSERT INTO "${tracking_schema}"."${tracking_table}" (${insertCols.map((c) => `"${c}"`).join(', ')})
-             VALUES (${placeholders})
-             ON CONFLICT (version) DO NOTHING;`,
+             VALUES (${placeholders});`,
             insertVals,
           );
         }
