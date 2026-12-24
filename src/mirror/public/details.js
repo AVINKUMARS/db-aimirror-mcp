@@ -48,12 +48,11 @@ export function details(s, { name, rowsOf, baseTables, isView, ask, openTable, v
   const out = [];
   if (s.message) out.push(h('p', { className: 'why-stopped' }, s.message));
   if (s.orders) {
-    out.push(fold('orders', 'Text that gives orders to an AI',
-      p('This text is in your data, not from you, so the AI was told to ignore it. It may be a note you wrote yourself; it is here so you can see it.'),
-      h('pre', { className: 'sql' }, s.orders.join('\n\n'))));
+    out.push(fold('orders', 'This data has text that gives orders to an AI',
+      p('Someone may have written it to steer an AI that reads this data. It was not followed, and it is shown to you in the conversation, word for word.')));
   }
   if (s.shown !== undefined) {
-    out.push(h('button', { type: 'button', className: 'open-table', on: { click: openTable } }, s.chart ? `Open the chart, ${count(s.shown)} ${s.shown === 1 ? 'row' : 'rows'}` : `Open the table, ${count(s.shown)} ${s.shown === 1 ? 'row' : 'rows'}`));
+    out.push(h('button', { type: 'button', className: 'open-table', on: { click: openTable } }, `Open the ${s.chart ? 'chart' : 'table'}, ${count(s.shown)} ${s.shown === 1 ? 'row' : 'rows'}`));
   }
 
   if (s.ms !== undefined) {
