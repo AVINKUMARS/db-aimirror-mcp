@@ -4,6 +4,8 @@ A self-hosted [MCP](https://modelcontextprotocol.io) server that lets AI agents 
 
 **See what the agent does.** [The mirror](#the-mirror) shows every step live in 3D, with the reason the agent gives for it.
 
+![An AI agent answers four questions, step by step. Then a person clicks the wolf, launches it at a table and the table opens](docs/images/mirror.gif)
+
 **Read-only by default.** It can also ask a person to approve every change, hide personal data, stop expensive queries and record what each agent did.
 
 ## Quick start
@@ -91,7 +93,7 @@ It is interactive:
 - **Click a number** to go to that step. Drag to turn, scroll to zoom.
 - **Keyboard:** arrow keys turn, `N` and `P` point at a table, Enter opens it and Escape closes it.
 
-Untick “Wolf” for a plain light.
+Untick “Wolf” for a plain light. Tick “Voice” and the wolf reads each step aloud. It uses only voices on your own computer, so nothing is sent to a speech service.
 
 ![The mirror: tables as blocks in 3D, a numbered path between them, and the list of steps with the reason for each one](docs/images/mirror.png)
 
