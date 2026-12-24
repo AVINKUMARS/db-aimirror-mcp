@@ -197,8 +197,9 @@ Both transports run simultaneously and share the same tool surface. Each session
 - `compare_queries(sql_a, sql_b)` — do two queries return the same rows
 - `suggest_indexes(sql)` — index ideas from the plan, tested with [hypopg](https://github.com/HypoPG/hypopg) if it is installed
 
-### Data (3)
+### Data (4)
 - `profile_table(schema, table)` — empty, distinct, outlying, duplicate and badly formatted values, and freshness
+- `test_data_sql(schema, table, rows?)` — SQL that fills a table with invented rows. A person runs it, on a test database
 - `find_personal_data(schema)` — columns that probably hold personal data
 - `relationships(schema, diagram?, check_missing?)` — declared and likely links, a Mermaid diagram and broken references
 

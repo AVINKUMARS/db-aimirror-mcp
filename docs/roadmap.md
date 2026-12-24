@@ -29,7 +29,7 @@ To pick one up, open an issue with its number so nobody does it twice. Extension
 | 11 | Find personal data | Works: `find_personal_data` |
 | 12 | Reversible tokens | Open |
 | 13 | Name and address masking | Ready to build with `addMask` |
-| 14 | Fake test data | Open |
+| 14 | Fake test data | Works: `test_data_sql` |
 | 15 | Minimum group size in results | Open |
 | 16 | Privacy law report | Open |
 | 17 | Data deletion requests | Open |
@@ -108,7 +108,7 @@ To pick one up, open an issue with its number so nobody does it twice. Extension
 | 65 | Compare testing and production | Works: `schema_snapshot` |
 | 66 | Unused table finder | Works: `database_doctor` |
 | 67 | Naming checks | Works: `database_doctor`, basic |
-| 68 | Seed data generator | Open |
+| 68 | Seed data generator | Works: `test_data_sql` |
 | 69 | Try migrations on a copy | Open |
 | 70 | Migration review in pull requests | Open |
 
