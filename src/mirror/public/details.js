@@ -37,7 +37,7 @@ export function hint(s, rowsOf) {
   return '';
 }
 
-export function details(s, { name, rowsOf, baseTables, isView, ask, openTable, isOpen, setOpen }) {
+export function details(s, { name, rowsOf, baseTables, isView, ask, openTable, visit, isOpen, setOpen }) {
   const fold = (key, summary, ...body) => {
     const content = body.flat().filter(Boolean);
     if (!content.length) return h('p', { className: 'fact' }, summary);
@@ -103,6 +103,9 @@ export function details(s, { name, rowsOf, baseTables, isView, ask, openTable, i
     out.push(fold('temporary', `Made ${s.plan.temporary.length === 1 ? 'a temporary result' : `${s.plan.temporary.length} temporary results`}`,
       p(`${list(s.plan.temporary)} existed only inside this query. Nothing was left behind in your database.`)));
   }
+  if (s.tables.length) {
+    out.push(h('p', { className: 'visit' }, s.tables.slice(0, 4).map((t) => h('button', { type: 'button', on: { click: () => visit(t) } }, `Open ${name(t)}`))));
+  }
   if (s.detail && s.detail !== '{}') out.push(fold('query', `See what it ran (${s.tool})`, h('pre', {}, s.detail)));
   return out;
 }
@@ -119,6 +122,33 @@ function comparison({ missing, queries, hidden, typical }, s) {
   } else out.push(p('No other queries on these tables that this login can see.'));
   if (hidden) out.push(p(`${count(hidden)} queries belong to other logins, so they’re hidden. To include your app’s queries, grant pg_read_all_stats to this login.`));
   return out;
+}
+
+// An open block as text: the same facts as the layers in 3D, and more.
+export function blockView(b, { id, name, steps, title, incoming, visit, toStep, back, friendlyNames }) {
+  const p = (text, props = {}) => h('p', props, text);
+  const size = b.view ? 'This is a view. It stores no rows itself.' : `About ${count(b.rows)} rows${b.size === null ? '' : `, ${bytes(b.size)}`}, ${b.indexes} ${b.indexes === 1 ? 'index' : 'indexes'}.`;
+  const go = (t, text) => h('li', {}, h('button', { type: 'button', on: { click: () => visit(t) } }, text));
+  const outgoing = b.columns.filter((c) => c.link && c.link !== id);
+  const used = b.columns.filter((c) => c.used);
+  return [
+    h('button', { type: 'button', id: 'back', on: { click: back } }, 'Back to all tables'),
+    h('h2', {}, name(id)),
+    friendlyNames ? p(id, { className: 'quiet' }) : null,
+    p(size), b.comment ? p(b.comment) : null,
+    h('h3', {}, 'What your AI did here'),
+    steps.length ? h('ol', { className: 'visits' }, steps.map(({ s, i }) => h('li', {}, h('button', { type: 'button', on: { click: () => toStep(i) } }, `${i + 1}. ${title(s)}`))))
+      : p('Nothing yet. It hasn’t been to this table.'),
+    outgoing.length || incoming.length ? h('h3', {}, 'Go to a linked table') : null,
+    outgoing.length || incoming.length ? h('ul', { className: 'links' },
+      outgoing.map((c) => go(c.link, `${name(c.link)}, through ${c.name}`)),
+      incoming.slice(0, 12).map((t) => go(t, `${name(t)} points here`))) : null,
+    incoming.length > 12 ? p(`${count(incoming.length - 12)} more tables point here.`) : null,
+    h('h3', {}, `${count(b.columns.length)} ${b.columns.length === 1 ? 'column' : 'columns'}${used.length ? `, ${count(used.length)} used by your AI` : ''}`),
+    h('ul', { className: 'columns' }, b.columns.map((c) => h('li', { 'data-column': c.name, className: c.used ? c.kind : '' },
+      h('span', {}, c.name), h('small', {}, [c.type, c.key && 'unique key', c.used && `in ${count(c.used)} ${c.used === 1 ? 'query' : 'queries'}`].filter(Boolean).join(', '))))),
+    used.length ? p('Used means the column’s name appears in a query on this table.', { className: 'quiet' }) : null,
+  ].flat().filter(Boolean);
 }
 
 export function healthView(d, name) {

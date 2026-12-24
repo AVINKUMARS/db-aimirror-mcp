@@ -6,7 +6,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { tablesIn } from '../src/mirror/events.js';
-import { arrange, choose, settle } from '../src/mirror/public/space.js';
+import { arrange, choose, inside, layersOf, pick, settle } from '../src/mirror/public/space.js';
+import { aim, LAND, leap } from '../src/mirror/public/wolf.js';
 
 const url = process.env.TEST_DATABASE_URL;
 const PORT = 3977;
@@ -52,7 +53,7 @@ test('the page is open but its data needs the mirror key, not the agent key', as
   const page = await fetch(`${base}/mirror/`);
   assert.equal(page.status, 200);
   assert.match(page.headers.get('content-security-policy'), /default-src 'none'/);
-  for (const path of ['graph', 'steps', 'health', 'steps/1/others', 'steps/1/table']) {
+  for (const path of ['graph', 'steps', 'health', 'steps/1/others', 'steps/1/table', 'tables/public.mirror_big']) {
     assert.equal((await fetch(`${base}/mirror/${path}`)).status, 401);
     assert.equal((await fetch(`${base}/mirror/${path}`, { headers: { 'x-mirror-key': 'agent' } })).status, 401);
     assert.equal((await fetch(`${base}/mirror/${path}?key=watcher`)).status, 401);
@@ -249,4 +250,45 @@ test('a table name moves to a free place instead of disappearing', () => {
   const edge = { x: -30, y: 290, w: 80, h: 20 };
   assert.equal(settle(edge, clear, area, 5), true);
   assert.deepEqual([edge.x, edge.y], [4, 280]);
+});
+
+test('an open table shows its columns, keys and links, but no rows', async () => {
+  await db.query('DROP TABLE IF EXISTS mirror_child; CREATE TABLE mirror_child (id int PRIMARY KEY, big_id int REFERENCES mirror_big, note text)');
+  try {
+    const child = await (await start({ MIRROR: 'true', MIRROR_KEY: 'watcher' }, 3983).then(async (server2) => {
+      try { return await fetch('http://127.0.0.1:3983/mirror/tables/public.mirror_child', { headers: { 'x-mirror-key': 'watcher' } }); } finally { setTimeout(() => server2.kill(), 200); }
+    })).json();
+    assert.deepEqual(child.columns.map(({ name, type, key, link }) => [name, type, key, link]), [['id', 'integer', true, null], ['big_id', 'integer', false, 'public.mirror_big'], ['note', 'text', false, null]]);
+  } finally { await db.query('DROP TABLE mirror_child'); }
+  const notes = await read('tables/public.mirror_notes');
+  assert.doesNotMatch(JSON.stringify(notes), /row-content-must-stay-private/);
+  for (const id of ['public.nothing', 'pg_catalog.pg_authid']) {
+    assert.equal((await fetch(`${base}/mirror/tables/${id}`, { headers: { 'x-mirror-key': 'watcher' } })).status, 404);
+  }
+});
+
+test('the pointer finds what lies on top', () => {
+  const square = (x) => [[x, 0], [x + 10, 0], [x + 10, 10], [x, 10]];
+  assert.equal(inside(square(0), 5, 5), true);
+  assert.equal(inside(square(0), 15, 5), false);
+  const targets = [{ id: 'back', faces: [square(0)] }, { id: 'front', faces: [square(5)] }, { id: 'ball', x: 30, y: 5, r: 4 }];
+  assert.deepEqual([pick(targets, 7, 5)?.id, pick(targets, 2, 5)?.id, pick(targets, 32, 5)?.id, pick(targets, 60, 5)], ['front', 'back', 'ball', undefined]);
+});
+
+test('a wide table keeps its used columns and keys in view', () => {
+  const columns = Array.from({ length: 40 }, (_, i) => ({ name: `c${i}`, used: i === 30 ? 2 : 0, key: i === 0, link: i === 20 ? 'public.x' : null }));
+  const seen = layersOf(columns, 6).map((c) => c.name);
+  assert.equal(seen.length, 6);
+  assert.deepEqual(seen.filter((n) => ['c0', 'c20', 'c30'].includes(n)), ['c0', 'c20', 'c30']);
+});
+
+test('the wolf flies away from the pull, to the table in that direction', () => {
+  const spots = [{ id: 'left', x: 0, y: 100 }, { id: 'right', x: 400, y: 100 }, { id: 'far right', x: 700, y: 100 }];
+  const start = { x: 200, y: 100 };
+  assert.equal(aim(start, { x: 210, y: 100 }, spots), undefined);
+  assert.equal(aim(start, { x: 260, y: 100 }, spots), 'left');
+  assert.equal(aim(start, { x: 140, y: 100 }, spots), 'right');
+  assert.equal(aim(start, { x: 40, y: 100 }, spots), 'far right');
+  assert.equal(leap(0).fly, 0);
+  assert.equal(leap(LAND).fly, 1);
 });

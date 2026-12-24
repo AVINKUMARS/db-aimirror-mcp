@@ -58,7 +58,16 @@ npm start
 
 ## The mirror
 
-Set `MIRROR=true` to watch an agent work, live and in 3D. Each table is a block, taller when it has more rows. The light is the agent. It leaves a numbered path, and you can replay it.
+Set `MIRROR=true` to watch an agent work, live and in 3D. Each table is a block, taller when it has more rows. The wolf is the agent. It leaves a numbered path, and you can replay it.
+
+It is interactive:
+
+- **Click a block** to open it. Each layer is a column. The ones the agent used are coloured, and a linked column takes you to its table.
+- **Pull the wolf back**, aim and let go: it flies to that table and opens it. This only moves the view, never your data.
+- **Click a number** to go to that step. Drag to turn, scroll to zoom.
+- **Keyboard:** arrow keys turn, `N` and `P` point at a table, Enter opens it and Escape closes it.
+
+Untick “Wolf” for a plain light.
 
 ![The mirror: tables as blocks in 3D, a numbered path between them, and the list of steps with the reason for each one](docs/images/mirror.png)
 
