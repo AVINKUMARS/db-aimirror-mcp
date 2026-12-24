@@ -257,3 +257,17 @@ test('test_data_sql writes rows that the table accepts', async () => {
   assert.deepEqual((await make('cards', 5)).you_have_to_fill.map((c) => c.column), ['spot']);
   await admin.query('DROP SCHEMA kit_seed CASCADE');
 });
+
+test('wasted_space finds the emptied table and leaves the full one alone', async () => {
+  await admin.query(`DROP SCHEMA IF EXISTS kit_space CASCADE; CREATE SCHEMA kit_space;
+    CREATE TABLE kit_space.full_one (id int PRIMARY KEY, note text, amount numeric, at timestamptz); INSERT INTO kit_space.full_one SELECT i, md5(i::text), i, now() FROM generate_series(1, 40000) i;
+    CREATE TABLE kit_space.emptied (LIKE kit_space.full_one INCLUDING ALL); INSERT INTO kit_space.emptied SELECT * FROM kit_space.full_one; DELETE FROM kit_space.emptied WHERE id % 5 > 0;`);
+  await admin.query('VACUUM ANALYZE kit_space.full_one'); await admin.query('VACUUM ANALYZE kit_space.emptied');
+  const r = (await call('wasted_space', { min_size_mb: 0.2 })).json;
+  const mine = (list) => list.filter((x) => x.schema === 'kit_space');
+  assert.deepEqual(mine(r.tables).map((x) => x.table), ['emptied']);
+  assert.deepEqual(mine(r.indexes).map((x) => x.index), ['emptied_pkey']);
+  assert.ok(Math.abs(mine(r.tables)[0].percent - 80) < 8, JSON.stringify(r.tables));
+  assert.match(mine(r.indexes)[0].rebuild, /CONCURRENTLY "kit_space"/);
+  await admin.query('DROP SCHEMA kit_space CASCADE');
+});

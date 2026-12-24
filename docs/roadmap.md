@@ -77,7 +77,7 @@ To pick one up, open an issue with its number so nobody does it twice. Extension
 | 44 | Query plan history | Open |
 | 45 | Detect plan changes | Open |
 | 46 | Rewrite slow queries | Open |
-| 47 | Table bloat report | Open |
+| 47 | Table bloat report | Works: `wasted_space`, an estimate |
 | 48 | Vacuum advice | Works: `database_doctor` |
 | 49 | Partitioning advice | Works: `database_doctor`, basic |
 | 50 | Settings advice | Works: `database_doctor` |
