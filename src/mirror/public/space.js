@@ -340,3 +340,6 @@ export function draw(ctx, cam, world, scene, size) {
 export function along(from, to, t, span = Math.hypot(to.x - from.x, to.z - from.z)) {
   return { x: from.x + (to.x - from.x) * t, z: from.z + (to.z - from.z) * t, y: from.y + (to.y - from.y) * t + Math.sin(Math.PI * t) * (LIFT + span * 0.16) };
 }
+
+// How long a live step stays before the next. When many wait, it hurries.
+export const pace = (waiting) => (waiting > 12 ? 180 : waiting > 5 ? 450 : 1300);
