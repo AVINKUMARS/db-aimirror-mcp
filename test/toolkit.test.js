@@ -237,3 +237,23 @@ test('undo_script never removes something that was there before', async () => {
   assert.equal(r.undo_sql, 'DROP TABLE mcp_kit.brand_new;');
   assert.equal(r.complete, true);
 });
+
+test('test_data_sql writes rows that the table accepts', async () => {
+  await admin.query(`DROP SCHEMA IF EXISTS kit_seed CASCADE; CREATE SCHEMA kit_seed; CREATE TYPE kit_seed.mood AS ENUM ('good', 'it''s fine');
+    CREATE TABLE kit_seed.people (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, email varchar(40) NOT NULL UNIQUE, full_name text NOT NULL, code char(8) UNIQUE NOT NULL, born date, mood kit_seed.mood NOT NULL, tags text[] NOT NULL, extra jsonb NOT NULL, boss bigint REFERENCES kit_seed.people);
+    CREATE TABLE kit_seed."Bills" (id int PRIMARY KEY, person bigint NOT NULL REFERENCES kit_seed.people, amount numeric(4,2) NOT NULL, paid boolean NOT NULL, "at" timestamptz NOT NULL, CONSTRAINT not_negative CHECK (amount >= 0));
+    CREATE TABLE kit_seed.cards (person bigint PRIMARY KEY REFERENCES kit_seed.people, spot point NOT NULL);`);
+  const make = async (table, rows) => (await call('test_data_sql', { schema: 'kit_seed', table, rows })).json;
+  const count = async (sql) => Number((await admin.query(sql)).rows[0].n);
+  for (const n of [500, 500]) await admin.query((await make('people', n)).sql);
+  const bills = await make('Bills', 300);
+  assert.deepEqual(bills.fill_these_first, ['kit_seed.people']);
+  assert.match(bills.rules_to_check[0].rule, /amount/);
+  await admin.query(bills.sql); await admin.query(bills.sql);
+  assert.equal(await count('SELECT count(*) AS n FROM kit_seed.people'), 1000);
+  assert.equal(await count('SELECT count(*) AS n FROM kit_seed."Bills"'), 600);
+  assert.ok(await count('SELECT count(DISTINCT person) AS n FROM kit_seed."Bills"') > 100, 'parents vary');
+  assert.equal(await count("SELECT count(*) AS n FROM kit_seed.people WHERE email NOT LIKE '%@example.com'"), 0);
+  assert.deepEqual((await make('cards', 5)).you_have_to_fill.map((c) => c.column), ['spot']);
+  await admin.query('DROP SCHEMA kit_seed CASCADE');
+});

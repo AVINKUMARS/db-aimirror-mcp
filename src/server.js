@@ -20,6 +20,7 @@ import { register as registerInsight } from './tools/insight.js';
 import { register as registerSql } from './toolkit/sql.js';
 import { register as registerData } from './toolkit/data.js';
 import { register as registerOperations } from './toolkit/operations.js';
+import { register as registerTestData } from './toolkit/testdata.js';
 import { register as registerUndo } from './toolkit/undo.js';
 import { register as registerKnowledge } from './toolkit/knowledge.js';
 import { loadExtensions } from './core/extensions.js';
@@ -84,6 +85,7 @@ function createMcpServer() {
     registerData(mcp);
     registerOperations(mcp, { approvals: APPROVE_WRITE });
     registerUndo(mcp);
+    registerTestData(mcp);
     registerKnowledge(mcp);
     if (ALLOW_WRITE) registerMutate(mcp, db, pool);
     if (APPROVE_WRITE) registerApprove(mcp, pool);
