@@ -137,7 +137,7 @@ To pick one up, open an issue with its number so nobody does it twice. Extension
 | 84 | Scheduled reports | Open |
 | 85 | Shared query library | Works: `KNOWLEDGE_FILE`, packs |
 | 86 | Charts | Works: `show_table` with `chart` |
-| 87 | Usage by person | Open |
+| 87 | Usage by person | Works per AI and conversation: the Usage tab |
 | 88 | Single sign-on | Open |
 | 89 | Alerts | Ready to build with `addAuditSink` |
 | 90 | Spreadsheet export | Works: CSV from `query` |

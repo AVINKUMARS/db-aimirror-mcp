@@ -85,8 +85,8 @@ h2 { font-size: 1.3rem; font-weight: 400; }
 #questions button[aria-pressed="true"] { background: var(--ink); color: var(--paper); opacity: 1; }
 #answer:not(:empty) { font-size: 1.12rem; line-height: 1.4; }
 #how { margin-left: auto; }
-#tab-steps, #tab-health { border: 0; background: none; padding: .2rem 0; font-size: 1.3rem; color: var(--ink-soft); }
-#tab-steps[aria-pressed="true"], #tab-health[aria-pressed="true"] { color: var(--ink); text-decoration: underline; text-underline-offset: .35rem; text-decoration-thickness: 2px; }
+#tab-steps, #tab-health, #tab-usage { border: 0; background: none; padding: .2rem 0; font-size: 1.3rem; color: var(--ink-soft); }
+#tab-steps[aria-pressed="true"], #tab-health[aria-pressed="true"], #tab-usage[aria-pressed="true"] { color: var(--ink); text-decoration: underline; text-underline-offset: .35rem; text-decoration-thickness: 2px; }
 #note { padding: .3rem 1.25rem .9rem; border-bottom: 1px solid var(--glass-deep); display: grid; gap: .5rem; justify-items: start; }
 #foot { margin-top: auto; padding: .7rem 1.25rem; font-size: .85rem; color: var(--ink-soft); }
 #steps .hint { color: var(--ink); font-size: .92rem; }
@@ -110,12 +110,12 @@ details .key { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap
 .key li::before { content: ""; display: inline-block; width: .6rem; height: .6rem; margin-right: .35rem; background: var(--glass-deep); }
 .key .read::before { background: var(--read); } .key .waiting::before { background: var(--waiting); }
 
-#health { overflow-y: auto; padding: .4rem 1.25rem 1.4rem; display: grid; gap: .7rem; align-content: start; flex: 1; }
+#health, #usage { overflow-y: auto; padding: .4rem 1.25rem 1.4rem; display: grid; gap: .7rem; align-content: start; flex: 1; }
 .verdict { font-size: 1.2rem; line-height: 1.3; }
 #health dl { display: grid; grid-template-columns: 1fr auto; gap: .3rem 1rem; margin: .4rem 0; }
 #health dd { margin: 0; font-variant-numeric: tabular-nums; }
 #health dt, .quiet { color: var(--ink-soft); }
-#health h3 { margin: 0; font-size: 1.05rem; font-weight: 400; }
+#health h3, #usage h3 { margin: 0; font-size: 1.05rem; font-weight: 400; }
 .sizes { list-style: none; display: grid; gap: .6rem; }
 .sizes li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; overflow-wrap: anywhere; }
 .sizes li span:nth-child(2) { color: var(--ink-soft); font-size: .9rem; }
@@ -181,3 +181,12 @@ td { border-top: 1px solid var(--glass); }
 #found li { padding: .5rem .75rem; } #found li:has(button) { padding: 0; }
 #found button { display: grid; width: 100%; text-align: left; padding: .45rem .75rem; background: none; border: 0; }
 #found button:hover, #found button:focus-visible { background: var(--glass); } #found small { opacity: .7; }
+
+#usage[hidden], #health[hidden] { display: none; }
+#usage .user { display: grid; gap: .35rem; padding-bottom: .9rem; border-bottom: 1px solid var(--glass-deep); }
+#usage .user p, #usage .user ul { margin: 0; } #usage .user ul { padding: 0; list-style: none; }
+#usage .user li button { padding: 0; border: 0; background: none; text-decoration: underline; text-align: left; }
+#usage .track { display: block; background: var(--glass); } #usage .size { display: block; height: .45rem; background: var(--read); }
+#save { border: 1px solid var(--ink); background: var(--paper); padding: .35rem .7rem; } #save:hover { background: var(--glass); }
+/* With a chart, the whole box scrolls, so the table and Close stay within reach. */
+#table-box:has(.chart) { overflow-y: auto; } #table-box:has(.chart) #table-scroll { overflow: visible; max-height: none; flex: none; }
