@@ -36,6 +36,16 @@ const last4 = (digits) => digits.slice(-4);
 
 export function maskText(text) {
   return String(text)
+    // Secrets with a clear shape. These run first so a later, looser
+    // pattern cannot partially rewrite (and thereby expose) one.
+    .replace(/-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/g,
+      '[private key hidden]')
+    .replace(/(?<![\w.-])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?![\w.-])/g,
+      '[secret hidden]')
+    .replace(/(?<![A-Z0-9])(?:AKIA|ASIA)[0-9A-Z]{16}(?![A-Z0-9])/g, '[secret hidden]')
+    .replace(/(?<![\w-])(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})(?![\w-])/g,
+      '[secret hidden]')
+    .replace(/(?<![\w-])(?:sk|rk)_live_[A-Za-z0-9]{16,}(?![\w-])/g, '[secret hidden]')
     .replace(/[\w.%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g, '[email hidden]')
     // Payment cards: 13-19 digits that pass the Luhn check.
     .replace(/(?<![\w.-])\d(?:[ -]?\d){12,18}(?![\w-]|\.\d)/g, (m) => {
