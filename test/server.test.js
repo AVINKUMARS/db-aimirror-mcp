@@ -146,3 +146,24 @@ test('stdio mode writes only protocol messages to stdout and exits when stdin cl
   const lines = out.trim().split('\n');
   for (const line of lines) assert.equal(JSON.parse(line).jsonrpc, '2.0');
 });
+
+test('apply_migration refuses a version that is already recorded, before its SQL runs', async () => {
+  await admin.query('CREATE TABLE mcp_test.versions (version text PRIMARY KEY, name text, statements text[])');
+  const apply = () => rw.call('apply_migration', {
+    version: '1', sql: "INSERT INTO mcp_test.items (name) VALUES ('once')",
+    tracking_schema: 'mcp_test', tracking_table: 'versions',
+  });
+  const before = await count();
+  assert.ok(!(await apply()).isError);
+  const again = await apply();
+  assert.ok(again.isError);
+  assert.match(again.content[0].text, /already recorded/);
+  assert.equal(await count(), before + 1);
+  // Two at the same moment: only one may run.
+  const both = await Promise.all([0, 1].map(() => rw.call('apply_migration', {
+    version: '2', sql: "SELECT pg_sleep(0.3); INSERT INTO mcp_test.items (name) VALUES ('twice?')",
+    tracking_schema: 'mcp_test', tracking_table: 'versions',
+  })));
+  assert.equal(both.filter((r) => r.isError).length, 1);
+  assert.equal(await count(), before + 2);
+});
