@@ -80,9 +80,9 @@ node src/core/check-source.js /path/extension.mjs sales orders "SELECT * FROM or
 
 ### Adding a database to the server itself
 
-A database that many people use belongs in the server, so that everyone can write `SOURCES="crm=mysql://..."`:
+A database that many people use belongs in the server, so that everyone can write `SOURCES="crm=mssql://..."`:
 
-1. Add `src/sources/<name>.js` with `export async function open({ id, url })`, which returns a source. [sqlite.js](../src/sources/sqlite.js) is a complete one.
+1. Add `src/sources/<name>.js` with `export async function open({ id, url })`, which returns a source. [mysql.js](../src/sources/mysql.js) and [sqlite.js](../src/sources/sqlite.js) are complete ones, and `plan.js` has helpers for SQL databases.
 2. Add one line for it to `DRIVERS` in [src/sources/index.js](../src/sources/index.js). The start of the address chooses the driver.
 3. Stop a query after `STATEMENT_TIMEOUT_MS`, in the database itself. Never put the address in an error message: it can hold a password.
 4. Test it with `checkSource`, as in [test/sources.test.js](../test/sources.test.js).

@@ -1,6 +1,6 @@
 # Postgres AI Mirror MCP
 
-A self-hosted [MCP](https://modelcontextprotocol.io) server that lets AI agents inspect, query and (optionally) change a PostgreSQL or Supabase database. It also reads [other databases](#other-databases), starting with SQLite. It runs over stdio, Streamable HTTP or legacy SSE.
+A self-hosted [MCP](https://modelcontextprotocol.io) server that lets AI agents inspect, query and (optionally) change a PostgreSQL or Supabase database. It also reads [other databases](#other-databases), such as MySQL, MariaDB and SQLite. It runs over stdio, Streamable HTTP or legacy SSE.
 
 **See what the agent does.** [The mirror](#the-mirror) shows every step live in 3D, with the reason the agent gives for it.
 
@@ -61,20 +61,24 @@ npm start
 Put a database in `SOURCES`, as `name=address`. Several can be used at once, with or without PostgreSQL:
 
 ```bash
-SOURCES="shop=sqlite:///data/shop.db stock=sqlite:///data/stock.db"
+SOURCES="crm=mysql://reader:password@db.example.com:3306/crm shop=sqlite:///data/shop.db"
 ```
 
-Without PostgreSQL, `DATABASE_URL=sqlite:///data/shop.db` is enough. With Docker, also mount the file: `-v /path/data:/data:ro`.
+Without PostgreSQL, one of these addresses in `DATABASE_URL` is enough. For a SQLite file with Docker, also mount it: `-v /path/data:/data:ro`.
 
-| | PostgreSQL | SQLite | Your own source |
-|---|---|---|---|
-| Read, always enforced by the database | Yes | Yes | You enforce it |
-| Mirror: blocks, links and views | Yes | Yes | Blocks. The rest if you add `graph()` |
-| Which index a query used, and index ideas | Yes | Yes | If you add `explain()` |
-| Health tab | Yes | Size, unused space, links without an index | If you add `health()` |
-| Changes, approval, migrations, packs, cost limit | Yes | No | No |
+| | PostgreSQL | MySQL, MariaDB | SQLite | Your own source |
+|---|---|---|---|---|
+| Read, always enforced by the database | Yes | Yes | Yes | You enforce it |
+| Mirror: blocks, links and views | Yes | Yes. MariaDB: a view shows without its tables | Yes | Blocks. The rest if you add `graph()` |
+| Which index a query used, and index ideas | Yes | Yes | Yes | If you add `explain()` |
+| Health tab | Yes | Size, connections, unused space, tables without a primary key | Size, unused space, links without an index | If you add `health()` |
+| Changes, approval, migrations, packs, cost limit | Yes | No | No | No |
 
-SQLite needs Node.js 22.13 or later (the Docker image has it). MySQL, SQL Server, MongoDB and others aren't there yet: [adding one](docs/extending.md#sources-other-databases) is one file, and help is welcome.
+**MySQL and MariaDB:** use a login that has only `SELECT`. Every query also runs in a read-only transaction. If the database is on another machine, add `?ssl=true` to the address. That checks the server's certificate, so for your own certificate authority also set `NODE_EXTRA_CA_CERTS`. On a private network you trust, `?allowPublicKeyRetrieval=true` lets MySQL 8 logins work without encryption. If a password has characters such as `@` or `/`, write them URL-encoded.
+
+**SQLite** needs Node.js 22.13 or later (the Docker image has it).
+
+SQL Server, MongoDB and others aren't there yet: [adding one](docs/extending.md#sources-other-databases) is one file, and help is welcome.
 
 ## The mirror
 

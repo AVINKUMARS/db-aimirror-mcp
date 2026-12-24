@@ -12,6 +12,7 @@ const skip = sqlite ? false : 'needs Node.js 22.13 or later';
 process.env.STATEMENT_TIMEOUT_MS = '1500';
 const { openSource, parseSources } = await import('../src/sources/index.js');
 const { checkSource } = await import('../src/core/check-source.js');
+const { aliases } = await import('../src/sources/plan.js');
 const { sourceGraph, tablesIn } = await import('../src/mirror/events.js');
 
 let dir;
@@ -38,9 +39,19 @@ test('SOURCES: names and addresses', () => {
 });
 
 test('SOURCES: an unknown database is named, its password is not', async () => {
-  await assert.rejects(openSource('crm', 'mysql://reader:hunter2@host/db'), (e) => /no driver for "mysql"/.test(e.message) && !e.message.includes('hunter2'));
+  await assert.rejects(openSource('crm', 'db2://reader:hunter2@host/db'), (e) => /no driver for "db2"/.test(e.message) && !e.message.includes('hunter2'));
   await assert.rejects(openSource('x', 'constructor://a'), /no driver/);
   await assert.rejects(openSource('x', 'postgres://a'), /DATABASE_URL/);
+});
+
+test('plan: short names lead to their tables', () => {
+  const names = (sql, views) => Object.fromEntries([...aliases(sql, ['orders', 'customers'], views)].filter(([k]) => k.length === 1));
+  const both = { o: 'orders', c: 'customers' };
+  assert.deepEqual(names('SELECT o.id, c.name FROM orders o JOIN customers AS c ON c.id = o.id'), both);
+  assert.deepEqual(names('SELECT 1 FROM orders o, customers c'), both);
+  assert.deepEqual(names('select 1 from (`shop`.`orders` `o` join `shop`.`customers` `c`)'), both);
+  assert.deepEqual(names('SELECT * FROM busy', [{ name: 'busy', sql: 'CREATE VIEW busy AS SELECT o.id, c.id FROM orders o, customers c' }]), both);
+  assert.deepEqual(names("SELECT ' FROM orders x' -- FROM orders y"), {});
 });
 
 test('sqlite: follows the contract for sources', { skip }, async () => {

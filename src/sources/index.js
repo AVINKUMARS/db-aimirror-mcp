@@ -6,6 +6,8 @@ import { validateSource } from '../core/extensions.js';
 // To add a kind, write a file like sqlite.js and list it here.
 const DRIVERS = {
   sqlite: () => import('./sqlite.js'),
+  mysql: () => import('./mysql.js'),
+  mariadb: () => import('./mysql.js'),
 };
 
 export const POSTGRES = /^postgres(ql)?:/i.test(process.env.DATABASE_URL || '');
