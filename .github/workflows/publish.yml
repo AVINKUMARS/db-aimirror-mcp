@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 env:
-  IMAGE: ghcr.io/scalingwolf/postgres-aimirror-mcp
+  IMAGE: ghcr.io/scalingwolf/db-aimirror-mcp
 
 jobs:
   image:

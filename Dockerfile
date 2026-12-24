@@ -1,8 +1,8 @@
 FROM node:22-alpine
 
 # Must match "name" in server.json: the MCP Registry uses it to verify the image.
-LABEL io.modelcontextprotocol.server.name="io.github.scalingwolf/postgres-aimirror-mcp"
-LABEL org.opencontainers.image.source="https://github.com/scalingwolf/postgres-aimirror-mcp"
+LABEL io.modelcontextprotocol.server.name="io.github.scalingwolf/db-aimirror-mcp"
+LABEL org.opencontainers.image.source="https://github.com/scalingwolf/db-aimirror-mcp"
 LABEL org.opencontainers.image.licenses="ISC"
 
 WORKDIR /app

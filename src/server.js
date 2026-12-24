@@ -69,7 +69,7 @@ const MODE = ALLOW_WRITE ? 'read-write' : APPROVE_WRITE ? 'writes need approval'
 
 function createMcpServer() {
   const mcp = new McpServer({
-    name: 'postgres-aimirror-mcp',
+    name: 'db-aimirror-mcp',
     version: VERSION,
   });
 
@@ -255,7 +255,7 @@ app.all('/mcp', auth, relaxAcceptHeader, express.json(), async (req, res) => {
 
 function startHttp() {
   app.listen(PORT, () => {
-    console.log(`Postgres AI Mirror MCP v${VERSION} listening on port ${PORT}`);
+    console.log(`DB AI Mirror MCP v${VERSION} listening on port ${PORT}`);
     console.log(`Mode: ${MODE}`);
     console.log('Streamable HTTP endpoint:   ALL  /mcp');
     console.log('SSE endpoint (legacy):      GET  /sse  + POST /message');
@@ -274,7 +274,7 @@ async function startStdio() {
   process.on('SIGTERM', shutdown);
 
   await createMcpServer().connect(new StdioServerTransport());
-  console.error(`Postgres AI Mirror MCP v${VERSION} on stdio (${MODE})`);
+  console.error(`DB AI Mirror MCP v${VERSION} on stdio (${MODE})`);
 }
 
 try {
