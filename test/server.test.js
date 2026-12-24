@@ -167,3 +167,24 @@ test('apply_migration refuses a version that is already recorded, before its SQL
   assert.equal(both.filter((r) => r.isError).length, 1);
   assert.equal(await count(), before + 2);
 });
+
+test('apply_migration refuses transaction commands, and a failed migration leaves nothing', async () => {
+  const before = await count();
+  const apply = (sql) => rw.call('apply_migration', { version: 'tx', sql, record: false });
+  const insert = "INSERT INTO mcp_test.items (name) VALUES ('leak')";
+  for (const sql of [
+    `${insert}; COMMIT; SELECT 1/0`, `${insert}; END; SELECT 1/0`, `${insert};/* a /* b */ */commit`,
+    `SELECT E'\\'';${insert}; COMMIT; --'`, `BEGIN; ${insert}; COMMIT;`, `${insert}; ROLLBACK`,
+    `${insert}; SAVEPOINT s`, `${insert}; PREPARE TRANSACTION 'x'`, `${insert}; DO $$ BEGIN COMMIT; END $$; SELECT 1/0`,
+  ]) {
+    const r = await apply(sql);
+    assert.ok(r.isError, `should be refused: ${sql}`);
+    assert.match(r.content[0].text, /transaction/i, sql);
+    assert.equal(await count(), before, sql);
+  }
+  // The words themselves are fine where they are not commands, and so are many statements.
+  const ok = await apply(`CREATE TABLE mcp_test.made (note text); INSERT INTO mcp_test.made VALUES ('commit; rollback');
+    CREATE FUNCTION mcp_test.one() RETURNS int LANGUAGE plpgsql AS $$ BEGIN RETURN 1; END $$;
+    CREATE FUNCTION mcp_test.two() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 2; END`);
+  assert.ok(!ok.isError, ok.content[0].text);
+});

@@ -63,7 +63,7 @@ export function register(mcp, db, { allowWrites = false } = {}) {
 
   if (allowWrites) mcp.tool(
     'apply_migration',
-    'Apply a migration SQL block in a transaction, then record it in supabase_migrations.schema_migrations. Override schema/table for non-Supabase migration tracking.',
+    'Apply a migration SQL block in a transaction, then record it in supabase_migrations.schema_migrations. Do not put BEGIN or COMMIT in the SQL. Override schema/table for non-Supabase migration tracking.',
     {
       version: z.string().describe('Migration version (e.g. "20260525120000" or "0054_outbox_partition").'),
       name: z.string().optional().describe('Human-readable migration name.'),
@@ -106,7 +106,10 @@ export function register(mcp, db, { allowWrites = false } = {}) {
             if (done.rowCount) throw new Error(`version ${version} is already recorded, so its SQL was not run`);
           }
         }
-        await client.query(sql);
+        // Run through PL/pgSQL, where PostgreSQL itself refuses COMMIT, ROLLBACK and SAVEPOINT.
+        // The SQL travels in a setting, so no quoting in it can get out.
+        await client.query(`SELECT set_config('mirror.migration', $1, true)`, [sql]);
+        await client.query(`DO $$ BEGIN EXECUTE current_setting('mirror.migration'); END $$`);
         if (record) {
           // supabase_migrations.schema_migrations columns: version, statements (text[]), name
           const cols = await client.query(
@@ -132,7 +135,10 @@ export function register(mcp, db, { allowWrites = false } = {}) {
         if (client) {
           try { await client.query('ROLLBACK'); } catch {}
         }
-        return err(`apply_migration rolled back: ${e.message}`);
+        const hint = /transaction (commands|statements)/i.test(e.message)
+          ? '. Remove BEGIN, COMMIT, ROLLBACK and SAVEPOINT: the whole migration already runs in one transaction'
+          : '';
+        return err(`apply_migration rolled back: ${e.message}${hint}`);
       } finally {
         if (client) client.release();
       }
