@@ -58,3 +58,8 @@ test('demo: only the prepared questions, one at a time', { skip }, async () => {
   const both = await Promise.all([ask(0, '0000000b'), ask(0, '0000000b')]);
   assert.deepEqual(both.map((r) => r.status).sort(), [200, 429]);
 });
+
+test('demo: many visitors at once all get an answer', { skip }, async () => {
+  const all = await Promise.all(Array.from({ length: 60 }, (_, i) => ask(i % 4, (0xc000 + i).toString(16).padStart(8, '0'))));
+  assert.deepEqual([...new Set(all.map((r) => r.status))], [200]);
+});

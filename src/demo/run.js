@@ -3,7 +3,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { QUESTIONS } from './questions.js';
 
 export const NAME = 'Demo AI';
-const MOST = 20; // questions at the same time, for a public demo
+const MOST = Number(process.env.DEMO_VISITORS || 100); // questions at the same time
 const PAUSE = Number(process.env.DEMO_PAUSE_MS || 1900);
 const busy = new Set();
 const rest = (ms) => new Promise((r) => setTimeout(r, ms));
