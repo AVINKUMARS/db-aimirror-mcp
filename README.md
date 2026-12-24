@@ -342,6 +342,8 @@ There are [60 small tasks to pick from](https://github.com/scalingwolf/db-aimirr
 <a href="https://github.com/venkatharish253"><img src="https://github.com/venkatharish253.png?size=96" width="48" height="48" alt="venkatharish253" title="venkatharish253"></a>
 <a href="https://github.com/scalingwolf"><img src="https://github.com/scalingwolf.png?size=96" width="48" height="48" alt="scalingwolf" title="scalingwolf"></a>
 <a href="https://github.com/avin-scalingwolf"><img src="https://github.com/avin-scalingwolf.png?size=96" width="48" height="48" alt="avin-scalingwolf" title="avin-scalingwolf"></a>
+<a href="https://github.com/suniltechs"><img src="https://github.com/suniltechs.png?size=96" width="48" height="48" alt="suniltechs" title="suniltechs"></a>
+<a href="https://github.com/sathis2003"><img src="https://github.com/sathis2003.png?size=96" width="48" height="48" alt="sathis2003" title="sathis2003"></a>
 
 Everyone whose pull request is merged is added here.
 
