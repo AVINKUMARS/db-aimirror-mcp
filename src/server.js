@@ -9,7 +9,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
-import db, { pool, ALLOW_WRITE, APPROVE_WRITE } from './db.js';
+import db, { pool, ALLOW_WRITE, APPROVE_WRITE, reader } from './db.js';
 import { instrument } from './safety/instrument.js';
 import { register as registerInspect } from './tools/inspect.js';
 import { register as registerQuery } from './tools/query.js';
@@ -80,7 +80,7 @@ function createMcpServer() {
   if (POSTGRES) {
     registerInspect(mcp, db);
     registerInsight(mcp, db, { serverCanWrite: ALLOW_WRITE || APPROVE_WRITE });
-    registerQuery(mcp, db);
+    registerQuery(mcp, reader);
     registerSql(mcp);
     registerData(mcp);
     registerOperations(mcp, { approvals: APPROVE_WRITE });

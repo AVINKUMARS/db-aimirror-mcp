@@ -277,6 +277,7 @@ Note the URL ends in `/mcp` (Streamable HTTP), not `/sse`. Antigravity will not 
 | Var | Default | Notes |
 |---|---|---|
 | `DATABASE_URL` | _required_ | Postgres DSN |
+| `READ_DATABASE_URL` | _off_ | Address of a PostgreSQL read replica. Questions about data go there. Writes, server checks and running queries stay on `DATABASE_URL`. A replica can be a few seconds behind |
 | `MCP_API_KEY` | _required for HTTP_ | Bearer key for the `x-api-key` header |
 | `ALLOW_WRITE` | `false` | `false`: read-only. `approve`: a person confirms every change. `true`: all write tools and `apply_migration` |
 | `MASK_PII` | `false` | Set to `true` to hide common personal identifiers in results, errors and the audit log |

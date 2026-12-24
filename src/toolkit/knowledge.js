@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
-import { readOnlyQuery } from '../db.js';
+import { readQuery } from '../db.js';
 import { checkCost } from '../safety/cost.js';
 import { guarded, ok, trimSql } from './common.js';
 
@@ -41,7 +41,7 @@ export function register(mcp) {
       const q = [...k.metrics, ...k.queries].find((x) => x.name === name);
       if (!q) throw new Error(`there is no saved query called ${name}`);
       await checkCost(q.sql, params);
-      const r = await readOnlyQuery(q.sql, params);
+      const r = await readQuery(q.sql, params);
       return ok({ name, rowCount: r.rowCount, rows: r.rows });
     }),
   );
@@ -54,7 +54,7 @@ export function register(mcp) {
       const results = [];
       for (const rule of load().rules) {
         try {
-          const r = await readOnlyQuery(`SELECT count(*) AS n FROM (${trimSql(rule.sql)}\n) x`);
+          const r = await readQuery(`SELECT count(*) AS n FROM (${trimSql(rule.sql)}\n) x`);
           results.push({ name: rule.name, description: rule.description, passed: r.rows[0].n === '0', bad_rows: r.rows[0].n });
         } catch (e) {
           results.push({ name: rule.name, description: rule.description, passed: false, error: e.message });

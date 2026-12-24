@@ -14,7 +14,29 @@ export const pool = new Pool({
   statement_timeout: Number(process.env.STATEMENT_TIMEOUT_MS || 30000),
 });
 
-pool.on('connect', timeQueries);
+pool.on('connect', (client) => timeQueries(client));
+
+// A copy of the database that takes the heavy reads. Everything about the
+// server itself (statistics, running queries, writes) stays on the main one:
+// a replica has its own statistics and its own connections.
+export const REPLICA = Boolean(process.env.READ_DATABASE_URL);
+const readPool = REPLICA
+  ? new Pool({ connectionString: process.env.READ_DATABASE_URL, statement_timeout: Number(process.env.STATEMENT_TIMEOUT_MS || 30000) })
+  : pool;
+if (REPLICA) {
+  // Its process numbers mean nothing on the main server, so they are not kept.
+  readPool.on('connect', (client) => timeQueries(client, { keepPid: false }));
+  readPool.on('error', (err) => console.error('Unexpected error on idle replica client:', err.message));
+}
+async function connectToRead() {
+  try {
+    return await readPool.connect();
+  } catch (e) {
+    // No silent switch to the main server: that is the load it was kept away from.
+    if (REPLICA) throw new Error(`the read replica could not be reached (${e.message || e.code}). Check READ_DATABASE_URL`);
+    throw e;
+  }
+}
 
 pool.on('error', (err) => {
   console.error('Unexpected error on idle pg client:', err.message);
@@ -23,8 +45,11 @@ pool.on('error', (err) => {
 // Runs one statement inside a READ ONLY transaction that is always rolled back.
 // queryMode 'extended' makes Postgres reject multi-statement strings, so input
 // such as "COMMIT; DROP TABLE x" cannot escape the transaction.
-export async function readOnlyQuery(text, params) {
-  const client = await pool.connect();
+export const readOnlyQuery = async (text, params) => readOn(await pool.connect(), text, params);
+// The same for questions about the data, which a replica can answer.
+export const readQuery = async (text, params) => readOn(await connectToRead(), text, params);
+
+async function readOn(client, text, params) {
   let broken;
   try {
     await client.query('BEGIN READ ONLY');
@@ -44,7 +69,7 @@ export const MAX_ROWS = Number(process.env.MAX_ROWS || 0);
 // Like readOnlyQuery, but fetches at most `limit` rows through a cursor, so a
 // huge result is never loaded into memory. Only for statements that return rows.
 export async function readOnlyLimited(text, params, limit) {
-  const client = await pool.connect();
+  const client = await connectToRead();
   let broken;
   try {
     await client.query('BEGIN READ ONLY');
@@ -67,3 +92,7 @@ export default {
   query: ALLOW_WRITE ? (text, params) => pool.query(text, params) : readOnlyQuery,
   _pool: pool,
 };
+
+// For the tools that read data. With all writes allowed, "query" can change
+// data too, so it stays on the main server.
+export const reader = ALLOW_WRITE ? { query: (text, params) => pool.query(text, params) } : { query: readQuery };
