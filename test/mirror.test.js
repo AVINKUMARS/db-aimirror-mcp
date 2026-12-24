@@ -8,7 +8,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { tablesIn } from '../src/mirror/events.js';
 import { series, ticks } from '../src/mirror/public/chart.js';
 import { report } from '../src/mirror/public/report.js';
-import { arrange, choose, inside, layersOf, pace, pick, settle } from '../src/mirror/public/space.js';
+import { arrange, choose, findTables, inside, layersOf, pace, pick, settle } from '../src/mirror/public/space.js';
 import { aim, LAND, leap, react, REACT_MS, REACTIONS } from '../src/mirror/public/wolf.js';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -335,4 +335,14 @@ test('report: lists the steps, and text from the AI cannot break the document', 
   assert.match(text, /Claude took 2 steps, spent 8 ms in the database and received about 40 tokens\. 1 step was stopped\./);
   assert.equal(text.split('\n').filter((l) => l.startsWith('#')).length, 3);
   assert.ok(text.includes('\\# \\<b\\>Big') && text.includes('````sql\nSELECT 1 -- ```\n````') && text.includes('CREATE INDEX x'));
+});
+
+test('find a table: exact names come first, then the biggest', () => {
+  const t = (id, rows) => ({ id, name: id.split(/[.:]/).pop(), rows });
+  const all = [t('app.order_items', 900), t('app.orders', 100), t('app.pre_orders', 5000), t('crm:Orders', 50), t('app.customers', 10)];
+  assert.deepEqual(findTables('orders', all), ['app.orders', 'crm:Orders', 'app.pre_orders']);
+  assert.deepEqual(findTables('order it', all), ['app.order_items']);
+  assert.deepEqual(findTables('CRM:orders', all), ['crm:Orders']);
+  assert.deepEqual(findTables('  ', all), []);
+  assert.deepEqual(findTables('.*', all), []);
 });

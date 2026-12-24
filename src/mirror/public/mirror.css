@@ -174,3 +174,10 @@ td { border-top: 1px solid var(--glass); }
 .chart { display: block; width: 100%; max-width: 46rem; margin: .5rem 0 1rem; font-size: 14px; }
 .chart text { fill: var(--ink); } .chart rect, .chart circle { fill: var(--read); } .chart .path { fill: none; stroke: var(--read); stroke-width: 3; stroke-linejoin: round; }
 .chart .grid { stroke: var(--glass-deep); } .chart .zero { stroke: var(--ink); }
+
+#find { position: relative; }
+#find-text { font: inherit; font-size: .95rem; width: 11rem; padding: .3rem .6rem; border: 1px solid var(--ink); background: var(--paper); color: var(--ink); }
+#found { position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 3; margin: 0; padding: 0; list-style: none; min-width: 16rem; max-width: 80vw; background: var(--paper); border: 1px solid var(--ink); }
+#found li { padding: .5rem .75rem; } #found li:has(button) { padding: 0; }
+#found button { display: grid; width: 100%; text-align: left; padding: .45rem .75rem; background: none; border: 0; }
+#found button:hover, #found button:focus-visible { background: var(--glass); } #found small { opacity: .7; }
