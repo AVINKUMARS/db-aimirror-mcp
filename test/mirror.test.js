@@ -8,6 +8,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { tablesIn } from '../src/mirror/events.js';
 import { series, ticks } from '../src/mirror/public/chart.js';
 import { report } from '../src/mirror/public/report.js';
+import { usage } from '../src/mirror/public/usage.js';
 import { arrange, choose, findTables, inside, layersOf, pace, pick, settle } from '../src/mirror/public/space.js';
 import { aim, LAND, leap, react, REACT_MS, REACTIONS } from '../src/mirror/public/wolf.js';
 
@@ -345,4 +346,12 @@ test('find a table: exact names come first, then the biggest', () => {
   assert.deepEqual(findTables('CRM:orders', all), ['crm:Orders']);
   assert.deepEqual(findTables('  ', all), []);
   assert.deepEqual(findTables('.*', all), []);
+});
+
+test('usage: adds up each conversation, the most expensive first', () => {
+  const s = (session, tokens, more) => ({ client: 'Claude', session, time: '2026-12-24T10:00:00Z', state: 'done', tables: ['a'], db: 1, sent: { tokens }, ...more });
+  const list = usage([s('one', 5), s('two', 100, { db: 9, tables: ['a', 'b'] }), s('two', 20, { state: 'stopped', sent: undefined }), s('one', 6)]);
+  assert.deepEqual(list.map((u) => [u.session, u.steps, u.tokens, u.stopped, u.tables]), [['two', 2, 100, 1, 2], ['one', 2, 11, 0, 1]]);
+  assert.equal(list[0].slowest.db, 9);
+  assert.deepEqual(usage([]), []);
 });

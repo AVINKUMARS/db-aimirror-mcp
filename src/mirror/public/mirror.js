@@ -2,6 +2,7 @@ import { blockView, count, details, friendly, h, healthView, hint, time } from '
 import { chart, series } from './chart.js';
 import { report } from './report.js';
 import { along, arrange, Camera, choose, draw, findTables, layersOf, pace, pick, stackHeight } from './space.js';
+import { usage, usageView } from './usage.js';
 import { aim, drawWolf, leap, react, REACT_MS, REACTIONS } from './wolf.js';
 
 const $ = (id) => document.getElementById(id);
@@ -158,6 +159,7 @@ function renderList() {
   $('save').hidden = !list.length;
   $('totals').textContent = list.length ? `So far: ${count(list.length)} ${list.length === 1 ? 'step' : 'steps'}, ${time(inDb)} in the database, about ${count(sent)} tokens to the AI.` : '';
   if (block) { paint(); renderBlock(); }
+  if (!$('usage').hidden) showUsage();
   for (const n of world.nodes) n.label = name(n.id);
   place();
   $('live').setAttribute('aria-pressed', String(live));
@@ -641,10 +643,16 @@ let checking;
 async function checkHealth() {
   try { $('health').replaceChildren(...healthView(await load('health'), name)); } catch (e) { $('health').replaceChildren(h('p', {}, `Couldn’t check just now. ${e.message}`)); }
 }
+function showUsage() {
+  $('usage').replaceChildren(...usageView(usage(all), { title, toStep: (s) => { agent = ''; $('who').value = ''; tab('steps'); pause(); go(all.indexOf(s)); } }));
+}
 function tab(which) {
   const health = which === 'health';
   if (which !== 'block' && block) leave();
-  $('tab-steps').setAttribute('aria-pressed', String(!health));
+  $('tab-steps').setAttribute('aria-pressed', String(!health && which !== 'usage'));
+  $('tab-usage').setAttribute('aria-pressed', String(which === 'usage'));
+  $('usage').hidden = which !== 'usage';
+  if (which === 'usage') showUsage();
   $('tab-health').setAttribute('aria-pressed', String(health));
   $('steps-panel').hidden = which !== 'steps'; $('block').hidden = which !== 'block'; $('health').hidden = !health;
   clearInterval(checking);
@@ -652,6 +660,7 @@ function tab(which) {
 }
 $('tab-steps').addEventListener('click', () => tab('steps'));
 $('tab-health').addEventListener('click', () => tab('health'));
+$('tab-usage').addEventListener('click', () => tab('usage'));
 
 function switches() {
   $('friendly').checked = friendlyNames; $('real').checked = realTables; $('only').checked = onlyUsed; $('wolf').checked = wolf;
