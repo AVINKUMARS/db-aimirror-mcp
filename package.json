@@ -1,8 +1,8 @@
 {
   "name": "postgres-aimirror-mcp",
   "mcpName": "io.github.scalingwolf/postgres-aimirror-mcp",
-  "version": "4.5.0",
-  "description": "MCP server for PostgreSQL, SQLite and other databases that shows what the AI agent does, live in 3D. Read-only by default.",
+  "version": "4.6.0",
+  "description": "MCP server for PostgreSQL, MySQL, SQLite and other databases that shows what the AI agent does, live in 3D. Read-only by default.",
   "main": "src/server.js",
   "bin": {
     "postgres-aimirror-mcp": "src/server.js"
@@ -22,6 +22,8 @@
     "postgres",
     "postgresql",
     "supabase",
+    "mysql",
+    "mariadb",
     "sqlite",
     "database"
   ],
@@ -49,5 +51,8 @@
   },
   "publishConfig": {
     "access": "public"
+  },
+  "optionalDependencies": {
+    "mysql2": "^3.27.0"
   }
 }

@@ -1,10 +1,10 @@
 import { DatabaseSync } from 'node:sqlite';
+import { aliases, bare, filtered, stopsEarly } from './plan.js';
 
 // SQLite itself refuses writes on a read-only connection. ATTACH could reach
 // other files, so only statements that read this one are accepted.
 const db = new DatabaseSync(process.argv[2], { readOnly: true, allowExtension: false });
 const quote = (name) => `"${name.replaceAll('"', '""')}"`;
-const bare = (sql) => sql.replace(/'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\//g, (part) => (part[0] === "'" ? "''" : ' '));
 const objects = () => db.prepare("SELECT name, type FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
 const plain = (v) => {
   if (typeof v === 'bigint') return Number.isSafeInteger(Number(v)) ? Number(v) : String(v);
@@ -31,32 +31,24 @@ const links = (name) => db.prepare(`PRAGMA foreign_key_list(${quote(name)})`).al
 // Reads SQLite's plan: which tables it goes through, and with which index.
 function plan(sql, params = []) {
   const steps = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params).map((r) => r.detail);
-  const names = new Map(objects().filter((o) => o.type === 'table').map((o) => [o.name.toLowerCase(), o.name]));
-  const alias = new Map();
-  const views = db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'view'").all().filter((v) => bare(sql).toLowerCase().includes(v.name.toLowerCase()));
-  for (const m of [...views.map((v) => bare(v.sql)), bare(sql)].join(';').matchAll(/\b(?:from|join|,)\s*"?(\w+)"?(?:\s+as)?\s+"?(\w+)"?/gi)) if (names.has(m[1].toLowerCase())) alias.set(m[2].toLowerCase(), names.get(m[1].toLowerCase()));
-  // With a LIMIT and nothing to sort or group, a scan stops early.
-  const early = /\blimit\b/i.test(bare(sql)) && !steps.some((s) => /TEMP B-TREE/.test(s)) && !/\b(count|sum|avg|min|max|total|group_concat)\s*\(/i.test(bare(sql));
+  const names = aliases(sql, objects().filter((o) => o.type === 'table').map((o) => o.name), db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'view'").all());
+  const early = stopsEarly(sql) && !steps.some((s) => /TEMP B-TREE/.test(s));
   const reads = new Map();
   for (const step of steps) {
     const m = step.match(/^(SCAN|SEARCH) (?:TABLE )?(\S+)(?: AS \S+)?(?: USING (?:AUTOMATIC )?(?:PARTIAL )?(?:COVERING )?(?:INDEX (\S+)|(INTEGER PRIMARY KEY)))?/);
-    const name = m && (names.get(m[2].toLowerCase()) ?? alias.get(m[2].toLowerCase()));
+    const name = m && names.get(m[2].toLowerCase());
     if (!name || reads.get(name)?.whole) continue;
     if (m[1] === 'SCAN') reads.set(name, { table: name, [early ? 'start' : 'whole']: true });
     else reads.set(name, { table: name, index: m[4] ? 'primary key' : m[3] ?? 'temporary index' });
   }
-  return { reads: [...reads.values()], alias };
+  return { reads: [...reads.values()], names };
 }
 
 // A table read in full because of "column = value" may only miss an index.
-function ideas(sql, { reads, alias }) {
-  const wheres = bare(sql).match(/\b(?:where|on)\b[\s\S]*/i)?.[0] ?? '';
+function ideas(sql, { reads, names }) {
   return reads.filter((r) => r.whole && size(r.table) >= 5000).flatMap(({ table: name }) => {
-    const columns = new Map(db.prepare(`PRAGMA table_info(${quote(name)})`).all().map((c) => [c.name.toLowerCase(), c.name]));
-    for (const m of wheres.matchAll(/(?:"?(\w+)"?\.)?"?(\w+)"?\s*(?:=|\bin\b)\s*(?:\?|:|''|\d|\()/gi)) {
-      const column = columns.get(m[2].toLowerCase());
-      const owner = m[1]?.toLowerCase();
-      if (!column || (owner ? owner !== name.toLowerCase() && alias.get(owner) !== name : reads.length > 1)) continue;
+    const columns = db.prepare(`PRAGMA table_info(${quote(name)})`).all().map((c) => c.name);
+    for (const column of filtered(sql, name, columns, names, reads.length === 1)) {
       // An index only pays off when a value matches few rows.
       const { n } = db.prepare(`SELECT count(DISTINCT ${quote(column)}) AS n FROM (SELECT ${quote(column)} FROM ${quote(name)} LIMIT 1000)`).get();
       if (n >= 20) return [{ statement: `CREATE INDEX ${quote(`${name}_${column}`)} ON ${quote(name)} (${quote(column)})` }];

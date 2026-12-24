@@ -146,8 +146,8 @@ To pick one up, open an issue with its number so nobody does it twice. Extension
 
 | # | Idea | Status |
 |---|---|---|
-| 91 | MySQL | Ready to build: [one file](extending.md#adding-a-database-to-the-server-itself) |
-| 92 | SQL Server | Ready to build: one file |
+| 91 | MySQL and MariaDB | Works: `SOURCES`, with the mirror and Health |
+| 92 | SQL Server | Ready to build: [one file](extending.md#adding-a-database-to-the-server-itself) |
 | 93 | SQLite | Works: `SOURCES`, with the mirror and Health |
 | 94 | MongoDB | Ready to build: one file |
 | 95 | BigQuery and Snowflake | Ready to build: one file each |
