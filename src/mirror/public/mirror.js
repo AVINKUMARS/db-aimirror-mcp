@@ -82,13 +82,13 @@ function title(s) {
 // One line in the voice of a friend: easy-going, or calm when something is
 // stopped. It says only what this page knows for certain.
 function mood(s) {
-  if (!s) return 'All quiet. Ask your AI something and watch it get to work.';
+  if (!s) return $('ask').hidden ? 'All quiet. Ask your AI something and watch it get to work.' : 'Pick a question and watch the AI find the answer.';
   if (s.state === 'waiting') return 'This one needs your yes or no, over in your AI tool. The change is on hold until then.';
   if (s.slow === 'blocked') return 'It’s stuck for now. Someone else has this data locked.';
   if (s.slow) return 'Still going. This one’s taking its time.';
   if (s.state === 'running') return 'On it. Give it a moment.';
   if (s.state === 'stopped') {
-    return /read-only transaction/.test(s.message) ? 'Don’t worry, nothing changed. Your AI can only read here.' : 'This one didn’t go through. The reason is in the list.';
+    return /read-only transaction|^\S+ failed: only SELECT/.test(s.message) ? 'Don’t worry, nothing changed. Your AI can only read here.' : 'This one didn’t go through. The reason is in the list.';
   }
   if (s.shown !== undefined) return 'Your table’s ready. The AI only got a summary.';
   if (s.rows === 0) return 'Done. No rows this time.';
@@ -625,10 +625,29 @@ $('wolf').addEventListener('change', (e) => { wolf = e.target.checked; remember(
 
 const get = (path) => fetch(path, { headers: { 'x-mirror-key': key } });
 
+// The demo: a visitor picks a prepared question and watches it being answered.
+const visitor = [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, '0')).join('');
+function demo(questions) {
+  $('ask').hidden = false; $('how').hidden = true; $('who').hidden = true; $('empty').replaceChildren();
+  const buttons = questions.map((text, question) => h('button', { type: 'button', on: { click: async (e) => {
+    leave(); pause(); live = true;
+    buttons.forEach((b) => { b.disabled = true; b.setAttribute('aria-pressed', String(b === e.currentTarget)); });
+    $('answer').textContent = 'Watch the wolf. The answer will be here.';
+    try {
+      const res = await fetch('ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question, visitor }) });
+      const { answer, error } = await res.json();
+      $('answer').textContent = answer ?? error;
+      if (answer) $('steps-panel').scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' });
+    } catch { $('answer').textContent = 'The server isn’t answering. Try again in a moment.'; }
+    buttons.forEach((b) => { b.disabled = false; b.setAttribute('aria-pressed', 'false'); });
+  } } }, text));
+  $('questions').replaceChildren(...buttons);
+}
+
 async function follow() {
   for (;;) {
     try {
-      const res = await get('steps');
+      const res = await get(`steps?visitor=${visitor}`);
       if (res.status === 401) { askKey('The key has changed. Pop in the new one and you’re back.'); return; }
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       all = [];
@@ -655,16 +674,16 @@ function askKey(problem = '') {
 }
 
 async function start() {
-  if (!key) { askKey(); return; }
   let res;
   try { res = await get('graph'); } catch { askKey('The server isn’t answering. Check that it’s running, then try again.'); return; }
-  if (res.status === 401) { askKey('That key doesn’t match. Check that it’s the mirror key, not the AI’s key.'); return; }
+  if (res.status === 401) { askKey(!key ? '' : 'That key doesn’t match. Check that it’s the mirror key, not the AI’s key.'); return; }
   const data = await res.json();
   if (!res.ok) { askKey(data.error); return; }
   sessionStorage.setItem('mirror-key', key);
   $('gate').hidden = true; $('view').hidden = false;
   database = data;
   known = new Map(data.tables.map((t) => [t.id, t]));
+  if (data.demo) demo(data.demo);
   $('tip').hidden = !choice('mirror-tip', 'yes');
   infos.clear();
   switches();

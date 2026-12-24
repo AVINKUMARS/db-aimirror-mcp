@@ -8,6 +8,16 @@ A self-hosted [MCP](https://modelcontextprotocol.io) server that lets AI agents 
 
 **Read-only by default.** It can also ask a person to approve every change, hide personal data, stop expensive queries and record what each agent did.
 
+## Try it in one minute
+
+No database, no AI and no keys. This starts the mirror with an invented shop and four questions to click:
+
+```bash
+docker run --rm -p 3000:3000 ghcr.io/scalingwolf/db-aimirror-mcp:latest --demo
+```
+
+Open `http://localhost:3000`. The questions and steps are prepared, but every query really runs. Settings for a real database are ignored in this mode.
+
 ## Quick start
 
 Needs Docker. There are two ways to run it.
