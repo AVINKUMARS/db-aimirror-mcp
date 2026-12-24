@@ -1,6 +1,9 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import { QUESTIONS } from '../demo/questions.js';
+import { NAME, askDemo, validVisitor } from '../demo/run.js';
+import { DEMO } from '../env.js';
 import { MIRROR_RESULTS, history, live, loadGraph, tableOf } from './events.js';
 import { describe, health, others } from './insight.js';
 
@@ -11,6 +14,7 @@ const PUBLIC = fileURLToPath(new URL('./public/', import.meta.url));
 export const mirrorKey = process.env.MIRROR_KEY || randomBytes(16).toString('hex');
 
 function allowed(req, res, next) {
+  if (DEMO) return next(); // everything in it is invented
   const given = Buffer.from(String(req.headers['x-mirror-key'] ?? ''));
   const expected = Buffer.from(mirrorKey);
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return res.status(401).json({ error: 'Wrong key' });
@@ -18,7 +22,7 @@ function allowed(req, res, next) {
 }
 
 // `connect` is true when agents reach this server over HTTP at the same address.
-export function mirrorRoutes({ connect = false } = {}) {
+export function mirrorRoutes({ connect = false, createMcpServer } = {}) {
   const router = express.Router();
   router.use((req, res, next) => {
     res.set({
@@ -31,7 +35,7 @@ export function mirrorRoutes({ connect = false } = {}) {
   });
   router.get('/graph', allowed, async (_req, res) => {
     try {
-      res.json({ ...(await loadGraph()), connect });
+      res.json({ ...(await loadGraph()), connect, demo: DEMO ? QUESTIONS.map((q) => q.ask) : undefined });
     } catch (e) {
       res.status(500).json({ error: `The tables could not be read: ${e.message}` });
     }
@@ -55,11 +59,22 @@ export function mirrorRoutes({ connect = false } = {}) {
     return step && !step.source && others([...new Set([...step.tables, ...(step.plan?.reads ?? []).map((r) => r.table)])]);
   }));
   if (MIRROR_RESULTS) router.get('/steps/:id/table', allowed, answer(async (req) => tableOf(Number(req.params.id))));
+  if (DEMO) router.post('/ask', express.json({ limit: '1kb' }), async (req, res) => {
+    try {
+      const { status, ...body } = await askDemo(createMcpServer, req.body?.question, req.body?.visitor);
+      res.status(status).json(body);
+    } catch (e) {
+      console.error('[demo]', e.message);
+      res.status(500).json({ error: 'That did not work. Try another question.' });
+    }
+  });
   // One JSON object per line. Read with fetch, so the key stays out of the URL.
   router.get('/steps', allowed, (req, res) => {
     res.set('Content-Type', 'application/x-ndjson');
     res.set('X-Accel-Buffering', 'no');
-    const send = (step) => res.write(`${JSON.stringify(step)}\n`);
+    // In the demo, visitors see their own question and not each other's.
+    const visitor = validVisitor(req.query.visitor) ? req.query.visitor : undefined;
+    const send = (step) => (!DEMO || step.client !== NAME || step.session === visitor) && res.write(`${JSON.stringify(step)}\n`);
     history().forEach(send);
     res.write('\n');
     live.on('step', send);

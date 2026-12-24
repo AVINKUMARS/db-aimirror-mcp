@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import './env.js';
+import { DEMO } from './env.js';
 import express from 'express';
 import morgan from 'morgan';
 import crypto, { randomUUID } from 'node:crypto';
@@ -41,7 +41,8 @@ const LOG_QUERIES = process.env.LOG_QUERIES === 'true';
 morgan.token('path', (req) => (req.originalUrl || req.url).split('?')[0]);
 app.use(morgan(':remote-addr [:date[iso]] ":method :path" :status :res[content-length] - :response-time ms'));
 
-if (MIRROR) app.use('/mirror', mirrorRoutes({ connect: true }));
+if (MIRROR) app.use('/mirror', mirrorRoutes({ connect: true, createMcpServer }));
+if (DEMO) app.get('/', (_req, res) => res.redirect('/mirror/'));
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok' });
@@ -256,6 +257,7 @@ app.all('/mcp', auth, relaxAcceptHeader, express.json(), async (req, res) => {
 function startHttp() {
   app.listen(PORT, () => {
     console.log(`DB AI Mirror MCP v${VERSION} listening on port ${PORT}`);
+    if (DEMO) { console.log(`Demo with an invented shop. Open http://localhost:${PORT}/mirror/`); return; }
     console.log(`Mode: ${MODE}`);
     console.log('Streamable HTTP endpoint:   ALL  /mcp');
     console.log('SSE endpoint (legacy):      GET  /sse  + POST /message');
@@ -292,12 +294,12 @@ try {
 if (MIRROR && process.argv.includes('--stdio')) {
   const host = process.env.MIRROR_HOST || '127.0.0.1';
   const port = Number(process.env.MIRROR_PORT || 3939);
-  const mirror = express().use('/mirror', mirrorRoutes()).listen(port, host, () => {
-    console.error(`AI Mirror: http://localhost:${port}/mirror/${process.env.MIRROR_KEY ? '' : `#key=${mirrorKey}`}`);
+  const mirror = express().use('/mirror', mirrorRoutes({ createMcpServer })).listen(port, host, () => {
+    console.error(`AI Mirror: http://localhost:${port}/mirror/${process.env.MIRROR_KEY || DEMO ? '' : `#key=${mirrorKey}`}`);
   });
   // A second agent on this computer may have the port already. It still works.
   mirror.on('error', (e) => console.error(`AI Mirror is not available: ${e.message}`));
-} else if (MIRROR && !process.env.MIRROR_KEY) {
+} else if (MIRROR && !process.env.MIRROR_KEY && !DEMO) {
   console.error('MIRROR=true needs MIRROR_KEY when the server runs over HTTP');
   process.exit(1);
 }
