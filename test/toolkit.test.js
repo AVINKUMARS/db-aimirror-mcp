@@ -8,6 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { reviewMigration } from '../src/toolkit/operations.js';
+import { review } from '../src/toolkit/backup.js';
 import { actions, split } from '../src/toolkit/undo.js';
 import { lint } from '../src/toolkit/sql.js';
 
@@ -270,4 +271,20 @@ test('wasted_space finds the emptied table and leaves the full one alone', async
   assert.ok(Math.abs(mine(r.tables)[0].percent - 80) < 8, JSON.stringify(r.tables));
   assert.match(mine(r.indexes)[0].rebuild, /CONCURRENTLY "kit_space"/);
   await admin.query('DROP SCHEMA kit_space CASCADE');
+});
+
+test('backup_check tells a healthy archive from a failing or missing one', async () => {
+  const now = Date.parse('2027-01-10T12:00:00Z');
+  const fine = { archive_mode: 'on', archive_command: true, archive_timeout: '300', fsync: 'on', full_page_writes: 'on', last_archived_time: '2027-01-10T11:50:00Z', failed_count: '0', slots: [], replicas: '1' };
+  const problems = (change) => review({ ...fine, ...change }, now).problems;
+  assert.deepEqual(problems({}), []);
+  assert.deepEqual(problems({ last_failed_time: '2027-01-02T00:00:00Z', failed_count: '3' }), [], 'an old failure that was followed by a success');
+  assert.match(problems({ last_failed_time: '2027-01-10T11:55:00Z', failed_count: '3' })[0], /fails: 3 times/);
+  assert.match(problems({ archive_mode: 'off' })[0], /not archived/);
+  assert.match(problems({ archive_command: false })[0], /piles up/);
+  assert.match(problems({ last_archived_time: '2027-01-08T12:00:00Z' })[0], /48 hours/);
+  assert.match(problems({ slots: [{ name: 'old', active: false, held: '9 GB' }] })[0], /old is not in use and holds back 9 GB/);
+  const real = await call('backup_check');
+  assert.ok(!real.isError, real.text);
+  assert.match(real.json.not_visible_from_here, /pg_dump/);
 });

@@ -1,6 +1,6 @@
 # Roadmap
 
-One hundred ideas, and where each stands. **44 work today. 9 have a ready place to plug in and need someone to build them. 47 are open.**
+One hundred ideas, and where each stands. **54 work today. 8 have a ready place to plug in and need someone to build them. 38 are open.**
 
 "Works" means it is in the code and has a test. Some are basic, and the table says so.
 
@@ -91,7 +91,7 @@ To pick one up, open an issue with its number so nobody does it twice. Extension
 | 53 | Connection use | Works: `live_activity` |
 | 54 | Replication delay | Works: `live_activity` |
 | 55 | Disk growth forecast | Open |
-| 56 | Backup check | Open |
+| 56 | Backup check | Works: `backup_check`, for what PostgreSQL can see |
 | 57 | Restore test | Open |
 | 58 | Incident timeline | Open |
 | 59 | Upgrade readiness | Open |
