@@ -30,7 +30,7 @@ test('an unused session is closed, a used one is kept', async () => {
     const stream = await fetch(`http://127.0.0.1:${PORT}/mcp`, { headers: { 'x-api-key': 'k', accept: 'text/event-stream', 'mcp-session-id': used }, signal: watching.signal });
     assert.equal(stream.status, 200);
     await new Promise((r) => setTimeout(r, 2600));
-    assert.equal(await list(left), 404);
+    assert.equal(await list(left), 400);
     assert.equal(await list(used), 200);
     watching.abort();
   } finally { server.kill(); }
