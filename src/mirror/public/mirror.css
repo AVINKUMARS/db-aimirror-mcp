@@ -170,3 +170,7 @@ td { border-top: 1px solid var(--glass); }
   #under { bottom: 4.1rem; font-size: .82rem; gap: .15rem; }
   #transport { bottom: .9rem; }
 }
+
+.chart { display: block; width: 100%; max-width: 46rem; margin: .5rem 0 1rem; font-size: 14px; }
+.chart text { fill: var(--ink); } .chart rect, .chart circle { fill: var(--read); } .chart .path { fill: none; stroke: var(--read); stroke-width: 3; stroke-linejoin: round; }
+.chart .grid { stroke: var(--glass-deep); } .chart .zero { stroke: var(--ink); }

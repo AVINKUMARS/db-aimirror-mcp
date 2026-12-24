@@ -136,7 +136,7 @@ To pick one up, open an issue with its number so nobody does it twice. Extension
 | 83 | Web dashboard | Open |
 | 84 | Scheduled reports | Open |
 | 85 | Shared query library | Works: `KNOWLEDGE_FILE`, packs |
-| 86 | Charts | Open |
+| 86 | Charts | Works: `show_table` with `chart` |
 | 87 | Usage by person | Open |
 | 88 | Single sign-on | Open |
 | 89 | Alerts | Ready to build with `addAuditSink` |

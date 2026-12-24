@@ -6,6 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { tablesIn } from '../src/mirror/events.js';
+import { series, ticks } from '../src/mirror/public/chart.js';
 import { arrange, choose, inside, layersOf, pace, pick, settle } from '../src/mirror/public/space.js';
 import { aim, LAND, leap, react, REACT_MS, REACTIONS } from '../src/mirror/public/wolf.js';
 
@@ -300,4 +301,29 @@ test('the wolf flies away from the pull, to the table in that direction', () => 
 test('mirror: steps get time to be noticed, and a long queue moves faster', () => {
   assert.ok(pace(1) > 1000);
   assert.ok(pace(8) < pace(1) && pace(30) < pace(8));
+});
+
+test('chart: takes labels and the first column with numbers', () => {
+  const t = { columns: ['month', 'note', 'total'], rows: [['Jan', 'a', '10.5'], ['Feb', 'b', null], [null, 'c', 30]] };
+  assert.deepEqual(series(t), { label: 'month', value: 'total', left: 1, points: [{ label: 'Jan', value: 10.5 }, { label: 'empty', value: 30 }] });
+  assert.equal(series({ columns: ['a', 'b'], rows: [['x', 'y']] }), undefined);
+  assert.equal(series({ columns: ['a', 'b'], rows: [] }), undefined);
+});
+
+test('chart: the scale has round numbers and covers every value', () => {
+  assert.deepEqual(ticks(0, 87), [0, 50, 100]);
+  for (const [low, high] of [[0, 3], [-40, 90], [0, 0], [0, 0.07], [0, 5_300_000]]) {
+    const t = ticks(low, high);
+    assert.ok(t[0] <= low && t.at(-1) >= high && t.length > 1 && t.length < 9, `${low} to ${high}: ${t}`);
+  }
+});
+
+test('show_table can ask for a chart, and only the person gets it', async () => {
+  const client = await connect(PORT);
+  const r = await client.callTool({ name: 'show_table', arguments: { sql: 'SELECT id, amount FROM mirror_big ORDER BY id LIMIT 5', title: 'Amounts', chart: 'line' } });
+  assert.ok(!r.isError && !r.content[0].text.includes('rows":['));
+  const step = (await steps()).findLast((s) => s.tool === 'show_table');
+  assert.equal(step.chart, 'line');
+  assert.equal((await (await fetch(`${base}/mirror/steps/${step.id}/table`, { headers: { 'x-mirror-key': 'watcher' } })).json()).chart, 'line');
+  await client.close();
 });

@@ -1,7 +1,7 @@
 // Prepared questions for visitors. There is no AI model in the demo: the steps
 // are written here, but every query really runs on the invented shop.
 const q = (why, query) => ({ tool: 'source_query', why, args: { query } });
-const show = (why, title, sql) => ({ tool: 'show_table', why, args: { title, sql } });
+const show = (why, title, sql, chart) => ({ tool: 'show_table', why, args: { title, sql, chart } });
 const money = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
 
 const TOP = `SELECT c.name, c.city, count(DISTINCT o.id) AS orders, round(sum(i.amount)) AS spent
@@ -30,9 +30,9 @@ export const QUESTIONS = [
       q('How many customers are there?', 'SELECT count(*) AS customers FROM customers'),
       q('Adding up what each one spent', `${TOP}5`),
       q('How much is that of all sales?', "SELECT round(sum(i.amount)) AS total FROM orders o JOIN order_items i ON i.order_id = o.id WHERE o.status = 'paid'"),
-      show('Here’s the list for you', 'Best customers', `${TOP}50`),
+      show('Here’s the list for you', 'Best customers', `SELECT name, spent, orders, city FROM (${TOP}25)`, 'bar'),
     ],
-    answer: ([all, top]) => `${top[0].name} from ${top[0].city} is number one, with ${money(top[0].spent)} over ${top[0].orders} orders. ${top[1].name} and ${top[2].name} come next, out of ${all[0].customers.toLocaleString('en-US')} customers. The top 50 are in the table.`,
+    answer: ([all, top]) => `${top[0].name} from ${top[0].city} is number one, with ${money(top[0].spent)} over ${top[0].orders} orders. ${top[1].name} and ${top[2].name} come next, out of ${all[0].customers.toLocaleString('en-US')} customers. The top 25 are in the chart.`,
   },
   {
     ask: 'What should we restock first?',

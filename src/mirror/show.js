@@ -32,13 +32,14 @@ export function register(mcp) {
   const which = !ids.length ? {} : { source: POSTGRES ? names.optional().describe('Leave out for PostgreSQL, or name another source.') : ids.length === 1 ? names.default(ids[0]) : names };
   mcp.tool(
     'show_table',
-    'Show the rows of a SELECT to the person on their mirror page WITHOUT sending the rows to you. You get only the row count, column names and totals of number columns. '
+    'Show the rows of a SELECT, as a table and optionally a chart, to the person on their mirror page WITHOUT sending the rows to you. You get only the row count, column names and totals of number columns. '
     + 'Prefer this when the person wants to see a list and you do not need to read it: it saves tokens and keeps the data private.',
-    { ...which, sql: z.string().describe('A single SELECT.'), title: z.string().max(80).describe('A short, friendly title for the table.') },
-    async ({ source, sql, title }) => {
+    { ...which, sql: z.string().describe('A single SELECT.'), title: z.string().max(80).describe('A short, friendly title for the table.'),
+      chart: z.enum(['bar', 'line']).optional().describe('Also draw a chart: "line" for changes over time, "bar" to compare things. Select the label first and the number second, in the order to draw them.') },
+    async ({ source, sql, title, chart }) => {
       try {
         const { rows, columns, numeric, truncated } = await fetchRows(source, sql);
-        putTable({ title, columns, rows: rows.map((row) => columns.map((c) => row[c])), more: truncated });
+        putTable({ title, columns, rows: rows.map((row) => columns.map((c) => row[c])), more: truncated, chart });
         const numbers = {};
         for (const name of numeric) {
           if (/(^|_)id$/i.test(name)) continue;
