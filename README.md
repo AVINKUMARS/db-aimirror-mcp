@@ -202,9 +202,10 @@ Both transports run simultaneously and share the same tool surface. Each session
 - `find_personal_data(schema)` — columns that probably hold personal data
 - `relationships(schema, diagram?, check_missing?)` — declared and likely links, a Mermaid diagram and broken references
 
-### Operations (4)
+### Operations (5)
 - `live_activity()` — running and blocked queries, connections, replicas and largest tables
 - `check_migration(sql)` — data loss and locking risks, with safer alternatives
+- `undo_script(sql)` — the SQL that takes a migration back, and what cannot be taken back. Call it before the migration runs
 - `schema_snapshot(schema, compare_with?)` — find differences between two databases
 - `agent_role_sql(role, tables[])` — SQL for a limited role that hides tables and columns. A person runs it, and PostgreSQL enforces it
 
