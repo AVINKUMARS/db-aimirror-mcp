@@ -192,10 +192,9 @@ app.all('/mcp', auth, relaxAcceptHeader, express.json(), async (req, res) => {
       };
       const mcp = createMcpServer();
       await mcp.server.connect(transport);
-    } else if (sessionId) {
-      // The protocol asks for 404 here, so the client starts a new session.
-      return res.status(404).json({ jsonrpc: '2.0', error: { code: -32001, message: 'Session not found' }, id: null });
     } else {
+      // Also for a closed session: Claude Code starts a new one after a 400,
+      // but was seen to give up after a 404.
       return res.status(400).json({
         jsonrpc: '2.0',
         error: { code: -32000, message: 'Bad Request: no valid session ID and not an initialize request' },
