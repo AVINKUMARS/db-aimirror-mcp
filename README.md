@@ -83,7 +83,7 @@ What it shows, and what it does not:
 
 - The agent is asked to give a short reason for each step. That is what the agent *says*. No MCP server can see a model's private reasoning, and an agent can leave the reason out or get it wrong.
 - It shows the tool, SQL, tables, time and row count. Result rows are never sent to it unless you turn on `MIRROR_RESULTS`, but error messages and SQL are, and they can contain values. Common personal identifiers are always masked.
-- In a large database it draws only the tables the agent used and the ones linked to them. All steps are in the list.
+- In a large database it draws only the tables the agent used and the ones linked to them. Tick “Only tables it used” to hide the linked ones too. All steps are in the list.
 - Tables are found by reading the SQL, so a table used inside a view or function is not marked.
 - The last 500 steps are kept in memory and are gone after a restart. Use `AUDIT_LOG` for a record.
 

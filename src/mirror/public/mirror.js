@@ -19,6 +19,7 @@ const choice = (key, normal) => { try { return (localStorage.getItem(key) ?? nor
 const remember = (key, yes) => { try { localStorage.setItem(key, yes ? 'yes' : 'no'); } catch { /* private window */ } };
 let friendlyNames = choice('mirror-friendly', 'yes');
 let realTables = choice('mirror-real', 'no');
+let onlyUsed = choice('mirror-only', 'no');
 const opened = new Set(); // which details stay open from step to step
 
 let database = { tables: [], links: [], uses: [] };
@@ -93,13 +94,13 @@ function stop(s) {
 // Tables stay in view once used, so the scene changes only for a new table.
 function focus() {
   const used = [...new Set(shown().slice(-60).flatMap(tablesFor))].slice(-40);
-  const next = `${realTables} ${[...used].sort().join('\n')}`;
-  if (next === inView && world.nodes.length) return;
+  const next = `${realTables} ${onlyUsed} ${[...used].sort().join('\n')}`;
+  if (next === inView) return;
   inView = next;
-  world = arrange(choose({ tables: database.tables, links: [...database.links, ...(realTables ? [] : database.uses.map((u) => ({ source: u.view, target: u.table })))] }, used), world.byId);
+  world = arrange(choose({ tables: database.tables, links: [...database.links, ...(realTables ? [] : database.uses.map((u) => ({ source: u.view, target: u.table })))] }, used, { only: onlyUsed }), world.byId);
   cam.fit(Math.max(world.radius, 1.9 * Math.max(0, ...world.nodes.map((n) => n.h))), canvas.clientWidth, canvas.clientHeight);
   const hidden = database.tables.length - world.nodes.length;
-  $('scope').textContent = hidden > 0 ? `Showing ${world.nodes.length} of ${database.tables.length.toLocaleString()} tables: ${used.length ? 'the ones it used, and those linked to them' : 'your biggest ones'}.` : '';
+  $('scope').textContent = hidden > 0 ? `Showing ${world.nodes.length} of ${database.tables.length.toLocaleString()} tables: ${onlyUsed ? 'only the ones it used' : used.length ? 'the ones it used, and those linked to them' : 'your biggest ones'}.` : '';
 }
 
 function renderList() {
@@ -134,6 +135,7 @@ function renderList() {
   const sent = list.reduce((n, s) => n + (s.sent?.tokens ?? 0), 0);
   $('totals').textContent = list.length ? `So far: ${count(list.length)} ${list.length === 1 ? 'step' : 'steps'}, ${time(inDb)} in the database, about ${count(sent)} tokens to the AI.` : '';
   for (const n of world.nodes) n.label = name(n.id);
+  place();
   $('live').setAttribute('aria-pressed', String(live));
   $('play').textContent = playing ? 'Pause' : 'Replay';
   $('play').disabled = !list.length;
@@ -202,15 +204,24 @@ function frame(now) {
   const from = at > 0 ? stop(list[at - 1]) : target;
   const p = along(from, target, ease);
   const light = step ? { ...(ease < 1 ? p : target), color: COLORS[kind(step)], pulse: busy ? (Math.sin(now / 220) + 1) / 2 : 0 } : null;
-  draw(ctx, cam, world, { touched, arcs, marks: marks.reverse(), light, face: getComputedStyle(document.body).fontFamily }, { width: canvas.clientWidth, height: canvas.clientHeight });
+  draw(ctx, cam, world, { touched, arcs, marks: marks.reverse(), light, face: getComputedStyle(document.body).fontFamily }, { width: canvas.clientWidth, height: canvas.clientHeight, bottom: freeBottom });
 }
 
+let freeTop = 0;
+let freeBottom = 0;
+function place() {
+  const stage = canvas.getBoundingClientRect();
+  freeTop = document.querySelector('#stage header').getBoundingClientRect().bottom - stage.top;
+  freeBottom = $('under').getBoundingClientRect().top - stage.top - 4;
+  if (freeBottom - freeTop < 120) freeTop = Math.max(0, freeBottom - 120);
+  cam.resize(canvas.clientWidth, canvas.clientHeight, freeTop, freeBottom);
+}
 function resize() {
   const ratio = Math.min(2, devicePixelRatio || 1);
   canvas.width = canvas.clientWidth * ratio;
   canvas.height = canvas.clientHeight * ratio;
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  cam.resize(canvas.clientWidth, canvas.clientHeight);
+  place();
   dirty = true;
 }
 function turn(dx, dy) {
@@ -288,10 +299,11 @@ $('tab-steps').addEventListener('click', () => tab('steps'));
 $('tab-health').addEventListener('click', () => tab('health'));
 
 function switches() {
-  $('friendly').checked = friendlyNames; $('real').checked = realTables;
+  $('friendly').checked = friendlyNames; $('real').checked = realTables; $('only').checked = onlyUsed;
 }
 $('friendly').addEventListener('change', (e) => { friendlyNames = e.target.checked; remember('mirror-friendly', friendlyNames); renderList(); if (!$('health').hidden) checkHealth(); });
 $('real').addEventListener('change', (e) => { realTables = e.target.checked; remember('mirror-real', realTables); moved = performance.now(); renderList(); });
+$('only').addEventListener('change', (e) => { onlyUsed = e.target.checked; remember('mirror-only', onlyUsed); renderList(); });
 
 const get = (path) => fetch(path, { headers: { 'x-mirror-key': key } });
 

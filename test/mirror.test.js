@@ -134,6 +134,8 @@ test('a large database is reduced to the tables in use and their neighbours', ()
   const ids = seen.tables.map((x) => x.id);
   assert.deepEqual(ids, ['public.t800', 'public.t850']);
   assert.equal(choose(graph, []).tables.length, 24);
+  assert.deepEqual(choose(graph, ['public.t800'], { only: true }).tables.map((x) => x.id), ['public.t800']);
+  assert.deepEqual(choose(graph, [], { only: true }).tables, []);
   const world = arrange(seen);
   assert.ok(world.nodes.every((n) => Number.isFinite(n.x) && Number.isFinite(n.z)));
   assert.ok(world.byId.has('public.t800'));
