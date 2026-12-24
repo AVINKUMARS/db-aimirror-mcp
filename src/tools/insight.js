@@ -32,6 +32,11 @@ const CHECKS = {
           AND (SELECT array_agg(a ORDER BY a) FROM unnest((string_to_array(i.indkey::text, ' ')::int2[])[1:cardinality(k.conkey)]) a)
             = (SELECT array_agg(a ORDER BY a) FROM unnest(k.conkey) a))
     ORDER BY c.reltuples DESC LIMIT 50`,
+  unverified_constraints: `
+    SELECT n.nspname AS schema, c.relname AS table, k.conname AS constraint, pg_get_constraintdef(k.oid) AS definition
+    FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE NOT k.convalidated AND ${USER_SCHEMAS} AND pg_get_constraintdef(k.oid) NOT LIKE '%NOT ENFORCED%'
+    ORDER BY 1, 2, 3 LIMIT 50`,
   invalid_indexes: `
     SELECT n.nspname AS schema, c.relname AS index FROM pg_index i
     JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -82,6 +87,7 @@ const CHECKS = {
 const ADVICE = {
   tables_without_primary_key: 'Add a primary key, so rows can be identified and replicated.',
   foreign_keys_without_index: 'Consider an index on these columns. Joins, and deletes on the parent table, may scan the whole table.',
+  unverified_constraints: 'Added as NOT VALID, so older rows may break them. Check with ALTER TABLE <table> VALIDATE CONSTRAINT <constraint>, which does not block reads or writes.',
   invalid_indexes: 'Probably left by a failed CREATE INDEX CONCURRENTLY. Drop and rebuild them.',
   duplicate_indexes: 'Keep one of each group. The copies slow down writes.',
   unused_indexes: 'Not used since statistics were last reset. Check replicas and rare jobs before dropping any.',
@@ -185,7 +191,7 @@ export function register(mcp, db, { serverCanWrite }) {
   mcp.tool(
     'database_doctor',
     'Read-only health check: missing primary keys, foreign keys without an index, duplicate, unused and invalid '
-    + 'indexes, tables needing vacuum, heavy full scans, transaction ID age and, if pg_stat_statements is installed, the slowest queries.',
+    + 'indexes, constraints never validated, tables needing vacuum, heavy full scans, transaction ID age and, if pg_stat_statements is installed, the slowest queries.',
     {},
     async () => {
       const findings = {};
