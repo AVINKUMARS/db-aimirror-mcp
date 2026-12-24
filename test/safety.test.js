@@ -73,8 +73,38 @@ test('mask: hides personal identifiers', () => {
   }
 });
 
+test('mask: hides API keys and tokens', () => {
+  const pem = [
+    '-----BEGIN PRIVATE KEY-----',
+    'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC invented test material only',
+    '-----END PRIVATE KEY-----',
+  ].join('\n');
+  const cases = {
+    AKIA1234567890ABCDEF: '[secret hidden]',
+    ASIA1234567890ABCDEF: '[secret hidden]',
+    [`ghp_${'A1'.repeat(18)}`]: '[secret hidden]',
+    [`github_pat_${'Ab1_'.repeat(8)}`]: '[secret hidden]',
+    [`sk_live_${'a1B2'.repeat(6)}`]: '[secret hidden]',
+    'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signaturepart123': '[secret hidden]',
+    [pem]: '[private key hidden]',
+  };
+  for (const [input, expected] of Object.entries(cases)) {
+    assert.equal(maskText(input), expected);
+    assert.equal(maskText(JSON.stringify({ v: input })), JSON.stringify({ v: expected }));
+    assert.equal(maskText(`before ${input} after`), `before ${expected} after`);
+  }
+});
+
 test('mask: leaves ordinary values alone', () => {
-  for (const v of ['234123412347', '1735000000', '2026-12-24T01:50:00.123Z', '9b2e7c1a-1111-4222-8333-987654321012', '12345.6789012345', 'ORDER12345X', '192.168.10.20']) {
+  for (const v of [
+    '234123412347', '1735000000', '2026-12-24T01:50:00.123Z',
+    '9b2e7c1a-1111-4222-8333-987654321012', '12345.6789012345',
+    'ORDER12345X', '192.168.10.20',
+    // Similar-looking, but too short or not a secret shape.
+    'AKIA1234567890', 'ghp_short', 'github_pat_short', 'sk_live_short',
+    'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0',
+    '-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A\n-----END PUBLIC KEY-----',
+  ]) {
     assert.equal(maskText(v), v);
   }
 });
