@@ -92,6 +92,10 @@ const tasks = {
     const notes = [];
     if (empty >= 20) notes.push({ title: `${empty}% of the file is empty space`, text: 'VACUUM gives it back. It needs a quiet moment and free disk space.' });
     const plain = objects().filter((o) => o.type === 'table');
+    // Virtual tables, such as full-text search, and their helper tables can't be given a key.
+    const special = new Set(db.prepare('PRAGMA table_list').all().filter((t) => t.schema === 'main' && t.type !== 'table').map((t) => t.name));
+    const keyless = plain.filter((o) => !special.has(o.name) && !db.prepare(`PRAGMA table_info(${quote(o.name)})`).all().some((c) => c.pk > 0));
+    if (keyless.length) notes.push({ title: `${keyless.length} ${keyless.length === 1 ? 'table has' : 'tables have'} no primary key`, text: `${keyless.slice(0, 5).map((o) => o.name).join(', ')}. Single rows are hard to find or change there.` });
     const unlinked = plain.flatMap((o) => {
       const first = new Set(db.prepare(`PRAGMA index_list(${quote(o.name)})`).all().map((i) => db.prepare(`PRAGMA index_info(${quote(i.name)})`).get()?.name));
       db.prepare(`PRAGMA table_info(${quote(o.name)})`).all().filter((c) => c.pk === 1).forEach((c) => first.add(c.name));

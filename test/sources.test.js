@@ -77,6 +77,26 @@ test('sqlite: the plan names tables, indexes and a useful index idea', { skip },
   assert.deepEqual((await shop.explain('SELECT * FROM orders LIMIT 5')).reads, [{ table: 'orders', start: true }]);
 });
 
+test('sqlite: health names the tables without a primary key', { skip }, async () => {
+  const keyNotes = async (name, sql) => {
+    const file = resolve(dir, `${name}.db`);
+    const db = new sqlite.DatabaseSync(file);
+    db.exec(sql);
+    db.close();
+    const source = await openSource(name, `sqlite://${file}`);
+    try { return (await source.health()).notes.filter((n) => /primary key/.test(n.title)); } finally { await source.close?.(); }
+  };
+  const keyed = 'CREATE TABLE people (id INTEGER PRIMARY KEY); CREATE TABLE pairs (a INT, b INT, PRIMARY KEY (a, b)); CREATE VIEW names AS SELECT id FROM people; CREATE VIRTUAL TABLE search USING fts5(body);';
+  assert.deepEqual(await keyNotes('keyed', keyed), []);
+  const [one, ...more] = await keyNotes('one', `${keyed} CREATE TABLE logs (line TEXT);`);
+  assert.deepEqual(more, []);
+  assert.equal(one.title, '1 table has no primary key');
+  assert.match(one.text, /^logs\./);
+  const [two] = await keyNotes('two', 'CREATE TABLE logs (line TEXT); CREATE TABLE visits (page TEXT);');
+  assert.equal(two.title, '2 tables have no primary key');
+  assert.match(two.text, /^logs, visits\./);
+});
+
 test('mirror: tables of a source keep apart from other databases', { skip }, async () => {
   const graph = await sourceGraph(shop);
   assert.deepEqual(graph.tables.map((t) => [t.id, t.view]), [['shop:customers', false], ['shop:orders', false], ['shop:regulars', true]]);
