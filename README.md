@@ -329,7 +329,15 @@ The old images keep working and get no updates: `postgres-aimirror-mcp` stays at
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+There are [60 small tasks to pick from](https://github.com/scalingwolf/db-aimirror-mcp/issues/155). Most are a few lines of code and a test. [CONTRIBUTING.md](CONTRIBUTING.md) says how to start.
+
+## Contributors
+
+<a href="https://github.com/venkatharish253"><img src="https://github.com/venkatharish253.png?size=96" width="48" height="48" alt="venkatharish253" title="venkatharish253"></a>
+<a href="https://github.com/scalingwolf"><img src="https://github.com/scalingwolf.png?size=96" width="48" height="48" alt="scalingwolf" title="scalingwolf"></a>
+<a href="https://github.com/avin-scalingwolf"><img src="https://github.com/avin-scalingwolf.png?size=96" width="48" height="48" alt="avin-scalingwolf" title="avin-scalingwolf"></a>
+
+Everyone whose pull request is merged is added here.
 
 ## License
 
