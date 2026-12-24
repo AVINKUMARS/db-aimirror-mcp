@@ -7,6 +7,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { tablesIn } from '../src/mirror/events.js';
 import { arrange, choose, inside, layersOf, pick, settle } from '../src/mirror/public/space.js';
+import { pace, pickVoice } from '../src/mirror/public/voice.js';
 import { aim, LAND, leap, react, REACT_MS, REACTIONS } from '../src/mirror/public/wolf.js';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -295,4 +296,19 @@ test('the wolf flies away from the pull, to the table in that direction', () => 
     assert.ok(REACT_MS[kind] > 0);
     for (const t of [0, 1]) assert.ok(Math.abs(react(kind, t).hop) < 1e-9 && Math.abs(Math.sin(react(kind, t).tilt)) < 1e-9, `${kind} must start and end at rest`);
   }
+});
+
+test('voice: only voices on this device are used', () => {
+  const online = { name: 'Online', lang: 'en-US', localService: false };
+  const uk = { name: 'UK', lang: 'en_GB', localService: true };
+  const tamil = { name: 'Tamil', lang: 'ta-IN', localService: true };
+  assert.equal(pickVoice([online], 'en'), undefined);
+  assert.equal(pickVoice([online, tamil, uk], 'en-US'), uk);
+  assert.equal(pickVoice([online, uk, tamil], 'ta'), tamil);
+  assert.equal(pickVoice([uk], 'fr'), uk);
+});
+
+test('mirror: steps get time to be noticed, and a long queue moves faster', () => {
+  assert.ok(pace(1) > 1000);
+  assert.ok(pace(8) < pace(1) && pace(30) < pace(8));
 });
