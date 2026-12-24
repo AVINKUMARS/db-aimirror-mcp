@@ -7,6 +7,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { tablesIn } from '../src/mirror/events.js';
 import { series, ticks } from '../src/mirror/public/chart.js';
+import { report } from '../src/mirror/public/report.js';
 import { arrange, choose, inside, layersOf, pace, pick, settle } from '../src/mirror/public/space.js';
 import { aim, LAND, leap, react, REACT_MS, REACTIONS } from '../src/mirror/public/wolf.js';
 
@@ -326,4 +327,12 @@ test('show_table can ask for a chart, and only the person gets it', async () => 
   assert.equal(step.chart, 'line');
   assert.equal((await (await fetch(`${base}/mirror/steps/${step.id}/table`, { headers: { 'x-mirror-key': 'watcher' } })).json()).chart, 'line');
   await client.close();
+});
+
+test('report: lists the steps, and text from the AI cannot break the document', () => {
+  const step = { client: 'Claude', time: '2026-12-24T10:00:00Z', state: 'done', tables: ['public.orders'], rows: 1, ms: 12, db: 4, sent: { tokens: 20 }, why: '# <b>Big</b>\n# title', detail: 'SELECT 1 -- ```' };
+  const text = report([step, { ...step, state: 'stopped', message: 'read-only', plan: { ideas: [{ statement: 'CREATE INDEX x' }] } }], { title: (s) => s.why, name: (t) => t });
+  assert.match(text, /Claude took 2 steps, spent 8 ms in the database and received about 40 tokens\. 1 step was stopped\./);
+  assert.equal(text.split('\n').filter((l) => l.startsWith('#')).length, 3);
+  assert.ok(text.includes('\\# \\<b\\>Big') && text.includes('````sql\nSELECT 1 -- ```\n````') && text.includes('CREATE INDEX x'));
 });

@@ -105,7 +105,7 @@ It is interactive:
 - **Click a number** to go to that step. Drag to turn, scroll to zoom.
 - **Keyboard:** arrow keys turn, `N` and `P` point at a table, Enter opens it and Escape closes it.
 
-Untick “Wolf” for a plain light.
+“Save as a report” keeps the steps as a Markdown file, with the SQL but without any rows. Untick “Wolf” for a plain light.
 
 ![The mirror: tables as blocks in 3D, a numbered path between them, and the list of steps with the reason for each one](docs/images/mirror.png)
 
