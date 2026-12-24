@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { MIRROR_RESULTS, history, live, loadGraph, tableOf } from './events.js';
-import { health, others } from './insight.js';
+import { describe, health, others } from './insight.js';
 
 const PUBLIC = fileURLToPath(new URL('./public/', import.meta.url));
 
@@ -39,13 +39,17 @@ export function mirrorRoutes({ connect = false } = {}) {
   const answer = (work) => async (req, res) => {
     try {
       const data = await work(req);
-      if (data) res.json(data); else res.status(404).json({ error: 'That step is no longer in memory.' });
+      if (data) res.json(data); else res.status(404).json({ error: 'That is not here any more.' });
     } catch (e) {
       res.status(500).json({ error: `PostgreSQL said: ${e.message}` });
     }
   };
   const find = (req) => history().find((s) => s.id === Number(req.params.id));
   router.get('/health', allowed, answer(() => health()));
+  router.get('/tables/:id', allowed, answer(async (req) => {
+    const table = (await loadGraph()).tables.find((t) => t.id === req.params.id);
+    return table && describe(table);
+  }));
   router.get('/steps/:id/others', allowed, answer((req) => {
     const step = find(req);
     return step && others([...new Set([...step.tables, ...(step.plan?.reads ?? []).map((r) => r.table)])]);

@@ -19,7 +19,7 @@
 
 <main id="view" hidden>
   <section id="stage" aria-label="3D view of the database">
-    <canvas id="scene" tabindex="0" aria-label="Tables of the database, with the path of the AI. The list of steps has the same information as text. Arrow keys turn the view, plus and minus zoom."></canvas>
+    <canvas id="scene" tabindex="0" aria-label="Tables of the database, with the path of the AI. The list of steps has the same information as text. Arrow keys turn the view, plus and minus zoom, N and P point at the next and previous table, Enter opens it and Escape closes it."></canvas>
     <header>
       <h1>AI Mirror</h1>
       <p id="now" aria-live="polite"></p>
@@ -28,10 +28,12 @@
     </header>
     <p id="hover" hidden></p>
     <div id="under">
+    <p id="tip">Click a block to open it, or pull the wolf back and let go. Drag to turn, scroll to zoom.</p>
     <div id="switches">
       <label><input id="friendly" type="checkbox"> Friendly names</label>
       <label><input id="real" type="checkbox"> Real tables, not views</label>
       <label><input id="only" type="checkbox"> Only tables it used</label>
+      <label><input id="wolf" type="checkbox"> Wolf</label>
     </div>
     <ul id="legend">
       <li class="read">Reading</li><li class="change">Changing</li><li class="waiting">Needs a yes or no</li><li class="stopped">Stopped</li>
@@ -62,6 +64,7 @@
       <p id="foot">The words beside each number are what the AI tells you. What it thinks privately can’t be seen from here. <span id="scope"></span></p>
     </div>
     <div id="health" hidden></div>
+    <div id="block" hidden></div>
   </aside>
   <dialog id="table-box" aria-labelledby="table-title">
     <h2 id="table-title"></h2>
@@ -79,9 +82,9 @@
     <p id="ask-stdio">Your AI tool started this page, so you’re already connected.</p>
     <p>Then ask it something you’re curious about: “Which customers have the most invoices? Explain each step.”</p>
     <dl>
-      <dt>Blocks</dt><dd>Your tables. The taller, the more rows inside.</dd>
-      <dt>Light</dt><dd>Where your AI is right now.</dd>
-      <dt>Numbers</dt><dd>Its steps, in the order it took them.</dd>
+      <dt>Blocks</dt><dd>Your tables. The taller, the more rows inside. Click one to open it: each layer is a column, and coloured ones were used by your AI.</dd>
+      <dt>Wolf</dt><dd>Where your AI is right now. Pull it back, aim at a table and let go: it flies there and opens it. This is only for looking around and never touches your data. Untick “Wolf” for a plain light.</dd>
+      <dt>Numbers</dt><dd>Its steps, in the order it took them. Click one to go there.</dd>
       <dt>Lines on the floor</dt><dd>Tables that are linked to each other.</dd>
     </dl>
     <form method="dialog"><button>Got it</button></form>

@@ -55,10 +55,10 @@ export function arrange(graph, before = new Map()) {
 }
 
 export class Camera {
-  constructor() { this.yaw = 0.6; this.pitch = 0.5; this.distance = 16; }
+  constructor() { Object.assign(this, { yaw: 0.6, pitch: 0.5, distance: 16, tx: 0, ty: 0, tz: 0, shift: 0 }); }
 
-  fit(radius, width, height) {
-    this.distance = Math.max(7, radius * (width < height ? 3.1 : 2.35) + 3);
+  static far(radius, width, height) {
+    return Math.max(7, radius * (width < height ? 3.1 : 2.35) + 3);
   }
 
   // Keeps the scene in the free space between the title and the controls.
@@ -76,12 +76,13 @@ export class Camera {
 
   // Returns [x, y, depth, scale] on screen.
   project(x, y, z) {
+    x -= this.tx; y -= this.ty; z -= this.tz;
     const rx = x * this.cyaw - z * this.sy;
     const rz = x * this.sy + z * this.cyaw;
     const ry = y * this.cp + rz * this.sp;
     const depth = Math.max(0.2, rz * this.cp - y * this.sp + this.distance);
     const s = this.focal / depth;
-    return [this.cx + rx * s, this.cy - ry * s, depth, s];
+    return [this.cx + this.shift + rx * s, this.cy - ry * s, depth, s];
   }
 }
 
@@ -94,22 +95,53 @@ const INK = [23, 38, 51];
 const SIDES = [[0, 1], [1, 2], [2, 3], [3, 0]];
 const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 
-function box(ctx, cam, n, tint, amount, mirror) {
-  const top = mirror ? -n.h : n.h;
-  const base = CORNERS.map(([a, b]) => cam.project(n.x + a * n.w, 0, n.z + b * n.w));
-  const lid = CORNERS.map(([a, b]) => cam.project(n.x + a * n.w, top, n.z + b * n.w));
-  const alpha = mirror ? 0.3 : 1;
-  const face = (points, light) => {
-    ctx.beginPath();
-    points.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
-    ctx.closePath();
+const trace = (ctx, points) => {
+  ctx.beginPath();
+  points.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+  ctx.closePath();
+};
+
+// Draws a box from height y0 to y1 and returns the faces that can be seen.
+function box(ctx, cam, { x, z, w, y0 = 0, y1 }, tint, amount, alpha = 1) {
+  const base = CORNERS.map(([a, b]) => cam.project(x + a * w, y0, z + b * w));
+  const lid = CORNERS.map(([a, b]) => cam.project(x + a * w, y1, z + b * w));
+  const faces = SIDES.map(([a, b], i) => ({ a, b, i, d: base[a][2] + base[b][2] })).sort((p, q) => q.d - p.d).slice(2)
+    .map(({ a, b, i }) => ({ points: [base[a], base[b], lid[b], lid[a]], light: [0.45, 0.7, 0.3, 0.55][i] }));
+  if (y1 > y0) faces.push({ points: lid, light: 1 });
+  for (const { points, light } of faces) {
+    trace(ctx, points);
     ctx.fillStyle = rgb(mix(mix(SHADE, STONE, light), tint, amount), alpha);
     ctx.fill();
-  };
-  SIDES.map(([a, b], i) => ({ a, b, i, d: base[a][2] + base[b][2] })).sort((p, q) => q.d - p.d).slice(2)
-    .forEach(({ a, b, i }) => face([base[a], base[b], lid[b], lid[a]], [0.45, 0.7, 0.3, 0.55][i]));
-  if (!mirror) face(lid, 1);
-  return lid;
+  }
+  return faces.map((f) => f.points);
+}
+
+export function inside(points, x, y) {
+  let hit = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [ax, ay] = points[i]; const [bx, by] = points[j];
+    if ((ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) hit = !hit;
+  }
+  return hit;
+}
+
+// What is under the pointer. Things drawn last lie on top.
+export function pick(targets, x, y) {
+  return targets.findLast((t) => (t.r ? Math.hypot(x - t.x, y - t.y) <= t.r + 3 : t.faces.some((f) => inside(f, x, y))));
+}
+
+// An open block is a stack of layers, one for each column, the first on top.
+const STEP = 0.36;
+const THICK = 0.22;
+export const stackHeight = (count) => count * STEP;
+const between = (a, b, t) => a + (b - a) * t;
+
+// Chooses the columns that fit: used ones and keys first, in their own order.
+export function layersOf(columns, limit) {
+  if (columns.length <= limit) return columns;
+  const weight = (c) => (c.used ? 4 : 0) + (c.key ? 2 : 0) + (c.link ? 1 : 0);
+  const keep = new Set([...columns].sort((a, b) => weight(b) - weight(a)).slice(0, limit));
+  return columns.filter((c) => keep.has(c));
 }
 
 // Moves a name to the nearest free place: first to the side, so that it stays
@@ -136,38 +168,116 @@ export function draw(ctx, cam, world, scene, size) {
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, width, height);
 
+  const open = new Map((scene.open ?? []).map((o) => [o.id, o]));
+  const fade = Math.max(0, ...[...open.values()].map((o) => o.amount));
+  const linked = new Set(world.links.flatMap(([a, b]) => (open.has(a.id) ? [b.id] : open.has(b.id) ? [a.id] : [])));
+  const strength = (n) => 1 - fade * (linked.has(n.id) ? 0.45 : 0.86);
+  const targets = [];
+
   const order = world.nodes.map((n) => ({ n, d: cam.project(n.x, 0, n.z)[2] })).sort((a, b) => b.d - a.d);
   const tintOf = (n) => scene.touched.get(n.id);
-  for (const { n } of order) { const t = tintOf(n); box(ctx, cam, n, t?.color ?? STONE, t?.amount ?? 0, true); }
+  for (const { n } of order) {
+    if (open.has(n.id)) continue;
+    const t = tintOf(n);
+    box(ctx, cam, { ...n, y1: -n.h }, t?.color ?? STONE, t?.amount ?? 0, 0.3 * strength(n));
+  }
   ctx.fillStyle = 'rgba(205,216,223,.38)';
   ctx.fillRect(0, 0, width, height);
 
-  ctx.lineWidth = 1.2;
   for (const [a, b] of world.links) {
     const p = cam.project(a.x, 0, a.z); const q = cam.project(b.x, 0, b.z);
-    ctx.strokeStyle = 'rgba(74,91,105,.34)';
+    const near = scene.hover?.id && (a.id === scene.hover.id || b.id === scene.hover.id);
+    ctx.lineWidth = near ? 2.4 : 1.2;
+    ctx.strokeStyle = near ? 'rgba(23,38,51,.8)' : `rgba(74,91,105,${0.34 * (1 - fade * 0.8)})`;
     ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
   }
 
   const labels = [];
+  const onStack = open.has(scene.actor?.on);
   for (const { n } of order) {
     const t = tintOf(n);
-    const lid = box(ctx, cam, n, t?.color ?? STONE, t?.amount ?? 0, false);
     n.screen = cam.project(n.x, n.h, n.z);
-    n.reach = Math.max(12, n.w * 1.6 * n.screen[3]);
     n.bottom = cam.project(n.x, 0, n.z)[1];
-    if (t?.ring) {
-      ctx.strokeStyle = rgb(t.color); ctx.lineWidth = 2.5;
-      ctx.beginPath(); lid.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.stroke();
+    if (open.has(n.id)) continue;
+    const faces = box(ctx, cam, { ...n, y1: n.h }, t?.color ?? STONE, t?.amount ?? 0, strength(n));
+    targets.push({ type: 'block', id: n.id, faces });
+    const pointed = scene.hover?.type === 'block' && scene.hover.id === n.id;
+    if (pointed || (t?.ring && !fade)) {
+      ctx.strokeStyle = pointed ? rgb(INK) : rgb(t.color); ctx.lineWidth = 2.5;
+      trace(ctx, faces.at(-1)); ctx.stroke();
     }
-    if (t || world.nodes.length <= 30) labels.push({ n, strong: Boolean(t), now: Boolean(t?.ring), depth: n.screen[2] });
+    if (fade > 0.5 ? linked.has(n.id) : t || world.nodes.length <= 30) labels.push({ n, strong: fade > 0.5 || Boolean(t), now: Boolean(t?.ring) && !fade, depth: n.screen[2] });
   }
 
+  const used = [];
+  const hulls = [];
+  const stand = (t) => { targets.push(t); used.push({ x: t.x - t.r * 0.9, y: t.y - t.r * 1.2, w: t.r * 1.8, h: t.r * 2.2 }); };
+  ctx.textBaseline = 'middle';
+  for (const o of open.values()) {
+    const n = world.byId.get(o.id);
+    if (!n) continue;
+    const total = o.layers.length || 1;
+    for (let k = total - 1; k >= 0; k--) {
+      const layer = o.layers[k];
+      const up = total - 1 - k;
+      const y0 = between((up * n.h) / total, up * STEP, o.amount);
+      const slab = { x: n.x, z: n.z, w: n.w * between(1, 1.55, o.amount), y0, y1: y0 + between(n.h / total, THICK, o.amount) };
+      const pointed = scene.hover?.type === 'layer' && scene.hover.name === layer?.name;
+      const goal = layer?.link && world.byId.get(layer.link);
+      const middle = (slab.y0 + slab.y1) / 2;
+      if (goal && goal !== n && o.amount > 0.3) {
+        ctx.strokeStyle = rgb(pointed ? INK : [74, 91, 105], (pointed ? 0.9 : 0.4) * o.amount); ctx.lineWidth = pointed ? 2.4 : 1.4;
+        ctx.beginPath();
+        for (let i = 0; i <= 20; i++) {
+          const p = along({ x: n.x, y: middle, z: n.z }, { x: goal.x, y: goal.h, z: goal.z }, i / 20, 1);
+          const q = cam.project(p.x, p.y, p.z);
+          if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]);
+        }
+        ctx.stroke();
+      }
+      const faces = box(ctx, cam, slab, layer?.color ?? STONE, layer?.color ? 0.75 : 0, 1);
+      hulls.push(...faces.flat());
+      if (!layer) continue;
+      if (o.amount > 0.9) targets.push({ type: 'layer', id: o.id, name: layer.name, link: layer.link, faces });
+      if (pointed) { ctx.strokeStyle = rgb(INK); ctx.lineWidth = 2; for (const f of faces) { trace(ctx, f); ctx.stroke(); } }
+      if (o.amount < 0.6) continue;
+      const right = Math.max(...faces.flat().map((p) => p[0])) + 12;
+      const y = cam.project(n.x, middle, n.z)[1];
+      const alpha = (o.amount - 0.6) / 0.4;
+      ctx.textAlign = 'left';
+      ctx.font = `14px ${scene.face}`;
+      const long = ctx.measureText(layer.label).width;
+      const note = [layer.type, layer.goes].filter(Boolean).join(', ');
+      ctx.font = `12px ${scene.face}`;
+      const extra = ctx.measureText(note).width;
+      const roomy = right + long + extra + 18 < width;
+      const spot = { x: right - 5, y: y - 9, w: long + 10 + (roomy ? extra + 8 : 0), h: 18 };
+      used.push(spot);
+      ctx.fillStyle = `rgba(246,248,249,${0.9 * alpha})`; ctx.fillRect(spot.x, spot.y, spot.w, spot.h);
+      ctx.font = `14px ${scene.face}`; ctx.fillStyle = rgb(layer.color ?? INK, alpha); ctx.fillText(layer.label, right, y + 0.5);
+      if (roomy) { ctx.font = `12px ${scene.face}`; ctx.fillStyle = `rgba(74,91,105,${alpha})`; ctx.fillText(note, right + long + 8, y + 0.5); }
+    }
+  }
+
+  if (hulls.length && fade > 0.5) { // names of other tables stay off the stack
+    const xs = hulls.map((p) => p[0]); const ys = hulls.map((p) => p[1]);
+    used.push({ x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) });
+  }
   for (const arc of scene.arcs) {
     const span = Math.hypot(arc.to.x - arc.from.x, arc.to.z - arc.from.z);
+    if (arc.dots) { // the trail of a jump
+      const many = Math.max(7, Math.round(span * 4));
+      ctx.fillStyle = rgb(arc.color, arc.alpha * (1 - fade));
+      for (let i = 1; i < many && i / many <= arc.progress; i++) {
+        const p = along(arc.from, arc.to, i / many, span);
+        const [sx, sy] = cam.project(p.x, p.y, p.z);
+        ctx.beginPath(); ctx.arc(sx, sy, arc.width * (i % 2 ? 1 : 0.65), 0, 7); ctx.fill();
+      }
+      continue;
+    }
     const count = 26;
     const last = Math.max(1, Math.round(count * arc.progress));
-    ctx.strokeStyle = rgb(arc.color, arc.alpha); ctx.lineWidth = arc.width; ctx.lineCap = 'round';
+    ctx.strokeStyle = rgb(arc.color, arc.alpha * (1 - fade)); ctx.lineWidth = arc.width; ctx.lineCap = 'round';
     ctx.beginPath();
     for (let i = 0; i <= last; i++) {
       const p = along(arc.from, arc.to, i / count, span);
@@ -177,7 +287,9 @@ export function draw(ctx, cam, world, scene, size) {
     ctx.stroke();
   }
 
-  if (scene.light) {
+  if (scene.actor && !onStack && fade < 1) stand(scene.actor.draw(ctx, cam, 1 - fade));
+  if (scene.light && fade < 1) {
+    ctx.globalAlpha = 1 - fade;
     const { x, y, z, color, pulse } = scene.light;
     for (const [level, strength] of [[-y, 0.35], [y, 1]]) {
       const [sx, sy, , s] = cam.project(x, level, z);
@@ -188,17 +300,20 @@ export function draw(ctx, cam, world, scene, size) {
       ctx.fillStyle = glow;
       ctx.beginPath(); ctx.arc(sx, sy, r * 2.6, 0, 7); ctx.fill();
     }
+    ctx.globalAlpha = 1;
   }
 
-  const used = [];
+  if (onStack) stand(scene.actor.draw(ctx, cam, 1, fade));
   const clear = (r) => used.every((u) => r.x > u.x + u.w || r.x + r.w < u.x || r.y > u.y + u.h || r.y + r.h < u.y);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  for (const m of scene.marks) {
-    const [x, y] = cam.project(m.at.x, m.at.y + 0.16, m.at.z);
+  for (const m of fade > 0.3 ? [] : scene.marks) {
+    const [x, y] = cam.project(m.at.x, m.at.y + (m.above ?? 0.16), m.at.z);
     const r = m.current ? 14 : 11;
     const spot = { x: x - r, y: y - r - 16, w: 2 * r, h: 2 * r };
     while (!clear(spot) && spot.y > 0) spot.y -= 2 * r + 2;
     used.push(spot);
+    targets.push({ type: 'mark', step: m.step, x, y: spot.y + r, r });
+    if (scene.hover?.type === 'mark' && scene.hover.step === m.step) { ctx.fillStyle = rgb(INK); ctx.beginPath(); ctx.arc(x, spot.y + r, r + 3, 0, 7); ctx.fill(); }
     ctx.fillStyle = rgb(m.color); ctx.beginPath(); ctx.arc(x, spot.y + r, r, 0, 7); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.font = `${m.current ? 15 : 12}px ${scene.face}`; ctx.fillText(m.label, x, spot.y + r + 1);
   }
@@ -218,6 +333,7 @@ export function draw(ctx, cam, world, scene, size) {
     ctx.fillStyle = rgb(INK, strong ? 1 : 0.75);
     ctx.fillText(n.label ?? n.name, spot.x + spot.w / 2, spot.y + 10.5);
   }
+  return targets;
 }
 
 export function along(from, to, t, span = Math.hypot(to.x - from.x, to.z - from.z)) {

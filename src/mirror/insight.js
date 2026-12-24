@@ -88,6 +88,22 @@ export async function others(tables) {
   return { queries, hidden, typical };
 }
 
+// The columns of one table, for opening its block. No rows, no values.
+export async function describe({ schema, name, view }) {
+  const [table] = await rows(`SELECT c.oid::int8::text AS oid, left(obj_description(c.oid, 'pg_class'), 300) AS comment, greatest(c.reltuples, 0)::float8 AS rows,
+      CASE WHEN c.relkind IN ('r','p','m') THEN pg_total_relation_size(c.oid)::float8 END AS size,
+      (SELECT count(*) FROM pg_index i WHERE i.indrelid = c.oid)::int AS indexes
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = $2`, [schema, name]);
+  if (!table) return undefined;
+  const { oid, ...facts } = table;
+  const columns = await rows(`SELECT a.attname AS name, format_type(a.atttypid, a.atttypmod) AS type,
+      EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = a.attrelid AND i.indisprimary AND a.attnum = ANY (i.indkey)) AS key,
+      (SELECT n.nspname || '.' || r.relname FROM pg_constraint k JOIN pg_class r ON r.oid = k.confrelid JOIN pg_namespace n ON n.oid = r.relnamespace
+        WHERE k.contype = 'f' AND k.conrelid = a.attrelid AND a.attnum = ANY (k.conkey) ORDER BY cardinality(k.conkey), k.conname LIMIT 1) AS link
+    FROM pg_attribute a WHERE a.attrelid = $1::oid AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum`, [oid]);
+  return { ...facts, view, columns };
+}
+
 let cached;
 export function health() {
   if (!cached || Date.now() - cached.at > 20_000) {
