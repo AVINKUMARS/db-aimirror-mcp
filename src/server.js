@@ -24,6 +24,8 @@ import { register as registerKnowledge } from './toolkit/knowledge.js';
 import { loadExtensions } from './core/extensions.js';
 import { loadPacks } from './core/packs.js';
 import { register as registerAdded } from './core/tools.js';
+import { registry } from './core/registry.js';
+import { loadSources, POSTGRES } from './sources/index.js';
 import { MIRROR, MIRROR_RESULTS } from './mirror/events.js';
 import { register as registerShow } from './mirror/show.js';
 import { mirrorKey, mirrorRoutes } from './mirror/routes.js';
@@ -72,18 +74,20 @@ function createMcpServer() {
   });
 
   instrument(mcp);
-  registerInspect(mcp, db);
-  registerInsight(mcp, db, { serverCanWrite: ALLOW_WRITE || APPROVE_WRITE });
-  registerQuery(mcp, db);
-  registerSql(mcp);
-  registerData(mcp);
-  registerOperations(mcp, { approvals: APPROVE_WRITE });
-  registerKnowledge(mcp);
+  if (POSTGRES) {
+    registerInspect(mcp, db);
+    registerInsight(mcp, db, { serverCanWrite: ALLOW_WRITE || APPROVE_WRITE });
+    registerQuery(mcp, db);
+    registerSql(mcp);
+    registerData(mcp);
+    registerOperations(mcp, { approvals: APPROVE_WRITE });
+    registerKnowledge(mcp);
+    if (ALLOW_WRITE) registerMutate(mcp, db, pool);
+    if (APPROVE_WRITE) registerApprove(mcp, pool);
+    registerMigrate(mcp, db, { allowWrites: ALLOW_WRITE });
+  }
   registerAdded(mcp);
   if (MIRROR_RESULTS) registerShow(mcp);
-  if (ALLOW_WRITE) registerMutate(mcp, db, pool);
-  if (APPROVE_WRITE) registerApprove(mcp, pool);
-  registerMigrate(mcp, db, { allowWrites: ALLOW_WRITE });
 
   return mcp;
 }
@@ -273,14 +277,12 @@ async function startStdio() {
   console.error(`Postgres AI Mirror MCP v${VERSION} on stdio (${MODE})`);
 }
 
-if (!process.env.DATABASE_URL) {
-  console.error('DATABASE_URL is required');
-  process.exit(1);
-}
-
 try {
-  loadPacks();
+  if (POSTGRES) loadPacks();
+  else if (process.env.PACKS) throw new Error('PACKS needs a PostgreSQL DATABASE_URL');
+  await loadSources();
   await loadExtensions();
+  if (!POSTGRES && !registry.sources.size) throw new Error('No database is set. Set DATABASE_URL, for example postgres://user:password@host/db or sqlite:///data/shop.db');
   createMcpServer(); // reports a bad tool definition now, not when someone connects
 } catch (e) {
   console.error(e.message);

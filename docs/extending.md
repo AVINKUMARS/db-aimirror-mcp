@@ -62,11 +62,32 @@ A source is an object with an `id`, a `kind` and three functions. Agents reach i
 
 The one rule that matters: **`query` must be read-only, enforced by the database.** Use a read-only connection or role. Looking for words such as DELETE in the text is not enough. Core limits that rely on PostgreSQL, such as `MAX_QUERY_COST`, do not apply to sources.
 
-[The SQLite example](../examples/extensions/sqlite-source.mjs) is complete. Check your own source against a **disposable copy**, because the checker really tries to write:
+These are optional. Each one switches on a part of the mirror:
+
+| Function | Returns | Shows |
+|---|---|---|
+| `graph()` | `{ tables: [{ name, rows, view }], links: [{ source, target }], uses: [{ view, table }] }` | Block heights, links between tables, tables behind a view |
+| `explain(text, params)` | `{ reads: [{ table, index }], ideas: [{ statement }] }`. Use `whole: true` when it read the whole table and `start: true` when it stopped early | How a query read its tables. It must not run the query |
+| `health()` | `{ size, notes: [{ title, text, urgent }], biggest: [{ table, rows, size }] }`, sizes in bytes | The Health tab |
+
+In `describeTable`, add `primaryKey: true` or `references: 'customers'` to a column to mark keys and links.
+
+[The SQLite example](../examples/extensions/sqlite-source.mjs) is a short one. Check your own source against a **disposable copy**, because the checker really tries to write:
 
 ```bash
 node src/core/check-source.js /path/extension.mjs sales orders "SELECT * FROM orders" "DELETE FROM orders"
 ```
+
+### Adding a database to the server itself
+
+A database that many people use belongs in the server, so that everyone can write `SOURCES="crm=mysql://..."`:
+
+1. Add `src/sources/<name>.js` with `export async function open({ id, url })`, which returns a source. [sqlite.js](../src/sources/sqlite.js) is a complete one.
+2. Add one line for it to `DRIVERS` in [src/sources/index.js](../src/sources/index.js). The start of the address chooses the driver.
+3. Stop a query after `STATEMENT_TIMEOUT_MS`, in the database itself. Never put the address in an error message: it can hold a password.
+4. Test it with `checkSource`, as in [test/sources.test.js](../test/sources.test.js).
+
+Start with reading. The optional functions can be separate pull requests.
 
 ## With Docker
 

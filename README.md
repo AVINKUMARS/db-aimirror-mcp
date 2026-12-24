@@ -1,6 +1,6 @@
 # Postgres AI Mirror MCP
 
-A self-hosted [MCP](https://modelcontextprotocol.io) server that lets AI agents inspect, query and (optionally) change a PostgreSQL or Supabase database. It runs over stdio, Streamable HTTP or legacy SSE.
+A self-hosted [MCP](https://modelcontextprotocol.io) server that lets AI agents inspect, query and (optionally) change a PostgreSQL or Supabase database. It also reads [other databases](#other-databases), starting with SQLite. It runs over stdio, Streamable HTTP or legacy SSE.
 
 **See what the agent does.** [The mirror](#the-mirror) shows every step live in 3D, with the reason the agent gives for it.
 
@@ -55,6 +55,26 @@ cp .env.example .env    # set DATABASE_URL and MCP_API_KEY
 npm install
 npm start
 ```
+
+## Other databases
+
+Put a database in `SOURCES`, as `name=address`. Several can be used at once, with or without PostgreSQL:
+
+```bash
+SOURCES="shop=sqlite:///data/shop.db stock=sqlite:///data/stock.db"
+```
+
+Without PostgreSQL, `DATABASE_URL=sqlite:///data/shop.db` is enough. With Docker, also mount the file: `-v /path/data:/data:ro`.
+
+| | PostgreSQL | SQLite | Your own source |
+|---|---|---|---|
+| Read, always enforced by the database | Yes | Yes | You enforce it |
+| Mirror: blocks, links and views | Yes | Yes | Blocks. The rest if you add `graph()` |
+| Which index a query used, and index ideas | Yes | Yes | If you add `explain()` |
+| Health tab | Yes | Size, unused space, links without an index | If you add `health()` |
+| Changes, approval, migrations, packs, cost limit | Yes | No | No |
+
+SQLite needs Node.js 22.13 or later (the Docker image has it). MySQL, SQL Server, MongoDB and others aren't there yet: [adding one](docs/extending.md#sources-other-databases) is one file, and help is welcome.
 
 ## The mirror
 

@@ -7,11 +7,11 @@
     "url": "https://github.com/scalingwolf/postgres-aimirror-mcp",
     "source": "github"
   },
-  "version": "4.4.1",
+  "version": "4.5.0",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/scalingwolf/postgres-aimirror-mcp:4.4.1",
+      "identifier": "ghcr.io/scalingwolf/postgres-aimirror-mcp:4.5.0",
       "runtimeHint": "docker",
       "transport": {
         "type": "stdio"
@@ -25,9 +25,13 @@
       "environmentVariables": [
         {
           "name": "DATABASE_URL",
-          "description": "PostgreSQL connection string",
+          "description": "Database address, such as postgres://user:password@host/db or sqlite:///data/shop.db",
           "isRequired": true,
           "isSecret": true
+        },
+        {
+          "name": "SOURCES",
+          "description": "More databases to read, as name=address, for example shop=sqlite:///data/shop.db"
         },
         {
           "name": "ALLOW_WRITE",

@@ -146,12 +146,12 @@ To pick one up, open an issue with its number so nobody does it twice. Extension
 
 | # | Idea | Status |
 |---|---|---|
-| 91 | MySQL | Ready to build with `addSource` |
-| 92 | SQL Server | Ready to build with `addSource` |
-| 93 | SQLite | Works: example extension |
-| 94 | MongoDB | Ready to build with `addSource` |
-| 95 | BigQuery and Snowflake | Ready to build with `addSource` |
-| 96 | Several databases at once | Works: sources |
+| 91 | MySQL | Ready to build: [one file](extending.md#adding-a-database-to-the-server-itself) |
+| 92 | SQL Server | Ready to build: one file |
+| 93 | SQLite | Works: `SOURCES`, with the mirror and Health |
+| 94 | MongoDB | Ready to build: one file |
+| 95 | BigQuery and Snowflake | Ready to build: one file each |
+| 96 | Several databases at once | Works: `SOURCES` |
 | 97 | Read replica routing | Open |
 | 98 | Extension system | Works: [extending.md](extending.md) |
 | 99 | npm package | Open |

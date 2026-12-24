@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ALLOW_WRITE, APPROVE_WRITE, MAX_ROWS } from '../db.js';
+import { timed } from '../clock.js';
 import { askPerson, canAsk } from '../safety/ask.js';
 import { err, guarded, ok } from '../toolkit/common.js';
 import { registry } from './registry.js';
@@ -21,20 +22,22 @@ export function register(mcp) {
   }
 
   if (!registry.sources.size) return;
-  const source = z.enum([...registry.sources.keys()]).describe('Which source to read.');
+  const ids = [...registry.sources.keys()];
+  const choice = z.enum(ids).describe('Which source to read.');
+  const source = ids.length === 1 ? choice.default(ids[0]) : choice;
   const kinds = [...registry.sources.values()].map((s) => `${s.id} (${s.kind})`).join(', ');
 
-  mcp.tool('source_tables', `List the tables of another connected source: ${kinds}.`, { source },
-    guarded('source_tables', async (a) => ok({ source: a.source, tables: await registry.sources.get(a.source).listTables() })));
+  mcp.tool('source_tables', `List the tables of a connected source: ${kinds}.`, { source },
+    guarded('source_tables', async (a) => ok({ source: a.source, tables: await timed(() => registry.sources.get(a.source).listTables()) })));
 
-  mcp.tool('source_describe', 'Describe the columns of a table in another connected source.', { source, table: z.string() },
-    guarded('source_describe', async (a) => ok({ source: a.source, table: a.table, columns: await registry.sources.get(a.source).describeTable(a.table) })));
+  mcp.tool('source_describe', 'Describe the columns of a table in a connected source.', { source, table: z.string() },
+    guarded('source_describe', async (a) => ok({ source: a.source, table: a.table, columns: await timed(() => registry.sources.get(a.source).describeTable(a.table)) })));
 
-  mcp.tool('source_query', `Run one read-only query on another connected source: ${kinds}. Use the query language of that source.`,
+  mcp.tool('source_query', `Run one read-only query on a connected source: ${kinds}. Use the query language of that source.`,
     { source, query: z.string(), params: z.array(z.any()).optional() },
     guarded('source_query', async (a) => {
       const limit = MAX_ROWS || DEFAULT_SOURCE_ROWS;
-      const list = await registry.sources.get(a.source).query(a.query, a.params ?? [], { maxRows: limit + 1 });
+      const list = await timed(() => registry.sources.get(a.source).query(a.query, a.params ?? [], { maxRows: limit + 1 }), { source: a.source, sql: a.query, params: a.params ?? [] });
       return ok({ source: a.source, rowCount: Math.min(list.length, limit), truncated: list.length > limit || undefined, rows: list.slice(0, limit) });
     }));
 }

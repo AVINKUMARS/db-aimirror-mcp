@@ -1,7 +1,17 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-// Measures the time a tool call spends in PostgreSQL, trip included.
+// Measures the time a tool call spends in the database, trip included.
 export const clock = new AsyncLocalStorage();
+
+// Measures work on another source, and remembers its query for the plan.
+export async function timed(work, last) {
+  const call = clock.getStore();
+  if (!call) return work();
+  if (last) call.last = last;
+  if (!call.open) call.since = performance.now();
+  call.open = (call.open ?? 0) + 1;
+  try { return await work(); } finally { if (!--call.open) call.ms += performance.now() - call.since; }
+}
 
 export function timeQueries(client) {
   const query = client.query.bind(client);

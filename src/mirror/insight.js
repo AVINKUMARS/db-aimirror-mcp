@@ -1,4 +1,6 @@
+import { registry } from '../core/registry.js';
 import { readOnlyQuery } from '../db.js';
+import { POSTGRES } from '../sources/index.js';
 import { indexIdeas, walk } from '../toolkit/sql.js';
 
 const rows = async (sql, params) => (await readOnlyQuery(sql, params)).rows;
@@ -89,7 +91,11 @@ export async function others(tables) {
 }
 
 // The columns of one table, for opening its block. No rows, no values.
-export async function describe({ schema, name, view }) {
+export async function describe({ schema, name, view, source: id, rows: size }) {
+  if (id) {
+    const columns = await registry.sources.get(id).describeTable(name);
+    return { view, rows: size, size: null, columns: columns.map((c) => ({ name: c.name, type: c.type, key: Boolean(c.primaryKey), link: c.references ? `${id}:${c.references}` : null })) };
+  }
   const [table] = await rows(`SELECT c.oid::int8::text AS oid, left(obj_description(c.oid, 'pg_class'), 300) AS comment, greatest(c.reltuples, 0)::float8 AS rows,
       CASE WHEN c.relkind IN ('r','p','m') THEN pg_total_relation_size(c.oid)::float8 END AS size,
       (SELECT count(*) FROM pg_index i WHERE i.indrelid = c.oid)::int AS indexes
@@ -107,10 +113,17 @@ export async function describe({ schema, name, view }) {
 let cached;
 export function health() {
   if (!cached || Date.now() - cached.at > 20_000) {
-    cached = { at: Date.now(), value: checkHealth() };
+    cached = { at: Date.now(), value: checkAll() };
     cached.value.catch(() => { cached = undefined; });
   }
   return cached.value;
+}
+
+async function checkAll() {
+  const others = await Promise.all([...registry.sources.values()].map(async (s) => {
+    try { return { id: s.id, kind: s.kind, ...(s.health ? await s.health() : { none: true }) }; } catch (e) { return { id: s.id, kind: s.kind, error: e.message }; }
+  }));
+  return { ...(POSTGRES ? await checkHealth() : {}), postgres: POSTGRES, sources: others };
 }
 
 const OURS = `n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'`;
