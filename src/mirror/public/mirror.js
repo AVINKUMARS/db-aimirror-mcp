@@ -1,6 +1,6 @@
 import { blockView, count, details, friendly, h, healthView, hint, time } from './details.js';
 import { along, arrange, Camera, choose, draw, layersOf, pick, stackHeight } from './space.js';
-import { aim, drawWolf, leap } from './wolf.js';
+import { aim, drawWolf, leap, react, REACT_MS, REACTIONS } from './wolf.js';
 
 const $ = (id) => document.getElementById(id);
 const COLORS = { read: [27, 79, 204], change: [168, 92, 0], waiting: [116, 51, 184], stopped: [176, 22, 58] };
@@ -165,7 +165,19 @@ let cameFrom;
 let perch;
 let toy; // { id, start } while it flies where a person aimed
 let sling; // { x, y, nowX, nowY, target } while a person pulls it back
-let boop = 0;
+let act; // { kind, start, say } while it reacts to a click
+let clicks = 0;
+function tickle() {
+  const list = shown();
+  const sent = list.reduce((n, s) => n + (s.sent?.tokens ?? 0), 0);
+  const inDb = list.reduce((n, s) => n + (s.db ?? 0), 0);
+  const lines = ['Ha ha, that tickles!', `Awoooo! ${count(list.length)} ${list.length === 1 ? 'step' : 'steps'} so far.`, 'Wheee! Do that again.',
+    'Hee hee, stop it!', `Awoooo! ${time(inDb)} in your database.`, `About ${count(sent)} tokens, and I’m not even dizzy.`];
+  act = { kind: REACTIONS[clicks % REACTIONS.length], start: performance.now(), say: lines[clicks % lines.length] };
+  clicks++;
+  $('hover').hidden = true;
+  dirty = true;
+}
 const home = () => (perch && world.byId.has(perch) ? perch : tableOf(shown()[at]));
 
 function go(i) {
@@ -211,7 +223,8 @@ function frame(now) {
     turn(spin.x, spin.y);
     spin = { x: spin.x * 0.93, y: spin.y * 0.93 };
   }
-  const playing_ = wolf && (toy || now - boop < 600);
+  if (act && now - act.start > REACT_MS[act.kind] + 500) { act = undefined; dirty = true; }
+  const playing_ = wolf && (toy || act);
   const blink = wolf && !calm.matches && now % 4200 < 140;
   if (blink !== blinked) { blinked = blink; dirty = true; }
   if (!dirty && t >= 1 && !busy && !flight && !playing_) return;
@@ -268,18 +281,22 @@ function wolfActor(now, t, jump, busy, step, blink) {
   if (flying && cameFrom === 'sky' && !toy) at3 = { x: to.x, z: to.z, y: from.y + (to.y - from.y) * part.fly * part.fly };
   const back = far > 0.1 ? { x: (from.x - to.x) / far, z: (from.z - to.z) / far } : { x: 0, z: 0 };
   if (part.pull) at3 = { x: at3.x + back.x * part.pull * 0.8, z: at3.z + back.z * part.pull * 0.8, y: at3.y - part.pull * 0.12 };
-  const bounce = now - boop < 600 ? Math.sin(((now - boop) / 600) * Math.PI) : 0;
+  const doing = act && !sling && !flying && react(act.kind, calm.matches ? 0 : Math.min(1, (now - act.start) / REACT_MS[act.kind]));
   const bob = busy ? Math.sin(now / 180) * 0.05 : 0;
   return {
     on: flying ? undefined : own,
     draw(ctx, cam, alpha, lifted = 0) {
       const stack = lifted ? (stackHeight(block?.layers.length ?? leaving?.layers.length ?? 0) - (world.byId.get(own)?.h ?? 0)) * lifted : 0;
-      let [x, y, , s] = cam.project(at3.x, at3.y + bob + bounce * 0.5 + stack, at3.z);
-      const r = Math.max(15, Math.min(46, 0.44 * s));
-      let tilt = 0;
+      // The point under its paws, on top of the block.
+      const [x0, ground, , s] = cam.project(at3.x, at3.y - 0.45 + bob + stack, at3.z);
+      const r = Math.max(23, Math.min(62, 0.56 * s));
+      let x = x0;
+      let y = ground - r * 0.93 - (doing?.hop ?? 0) * r;
+      let tilt = doing?.tilt ?? 0;
       if (flying && part.fly > 0 && part.fly < 1 && far > 0.1) {
         const a = along(from, to, Math.min(1, part.fly + 0.02));
-        const [nx, ny] = cam.project(a.x, a.y, a.z);
+        const [nx, ny0] = cam.project(a.x, a.y - 0.45, a.z);
+        const ny = ny0 - r * 0.93;
         tilt = Math.max(-0.7, Math.min(0.7, Math.atan2(ny - y, Math.abs(nx - x) + 0.01) * Math.sign(nx - x) * 0.6));
       }
       const base = { x, y };
@@ -290,7 +307,7 @@ function wolfActor(now, t, jump, busy, step, blink) {
       }
       ctx.globalAlpha = alpha;
       if (sling || (part.pull && far > 0.1)) { // the band it is pulled back on
-        const o = sling ? base : (() => { const q = cam.project(from.x, from.y, from.z); return { x: q[0], y: q[1] }; })();
+        const o = sling ? base : (() => { const q = cam.project(from.x, from.y - 0.45, from.z); return { x: q[0], y: q[1] - r * 0.93 }; })();
         ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.strokeStyle = '#7a4a2c';
         for (const side of [-1, 1]) { ctx.beginPath(); ctx.moveTo(o.x + side * r * 0.55, o.y + r * 0.95); ctx.lineTo(o.x + side * r * 0.95, o.y - r * 0.1); ctx.stroke(); }
         ctx.lineWidth = 3.5; ctx.strokeStyle = '#e0623e';
@@ -300,12 +317,28 @@ function wolfActor(now, t, jump, busy, step, blink) {
         ctx.fillStyle = `rgba(255,255,255,${0.8 * (1 - part.land)})`;
         for (const side of [-1, -0.6, 0.6, 1]) { ctx.beginPath(); ctx.arc(x + side * r * (0.8 + part.land * 1.2), y + r * (0.95 - Math.abs(side) * 0.2 * part.land), r * 0.24 * (1 - part.land * 0.5), 0, 7); ctx.fill(); }
       }
-      const mood = sling || (flying && part.fly < 1) ? 'wow' : bounce ? 'happy' : perch ? 'happy' : FACE[step.state] ?? 'happy';
-      drawWolf(ctx, x, y, r, { tilt, mood, blink, squash: part.squash, look: sling ? Math.sign(sling.x - sling.nowX) : 0 });
+      const mood = sling || (flying && part.fly < 1) ? 'wow' : doing ? (calm.matches ? 'laugh' : doing.mood) : perch ? 'happy' : FACE[step.state] ?? 'happy';
+      drawWolf(ctx, x, y, r, { tilt, mood, blink, nod: doing?.nod, wag: doing?.wag ?? (busy ? Math.sin(now / 130) : 0), squash: doing?.squash ?? part.squash, look: sling ? Math.sign(sling.x - sling.nowX) : 0 });
       ctx.globalAlpha = 1;
-      return { type: 'wolf', x, y, r };
+      return { type: 'wolf', x, y, r, speak: doing && (() => speech(act.say, x0, ground, r)) };
     },
   };
+}
+
+// A speech bubble above the wolf, or beside it when there is no room.
+function speech(say, x, ground, r) {
+  ctx.font = `15px ${getComputedStyle(document.body).fontFamily}`;
+  const w = ctx.measureText(say).width + 20;
+  const above = ground - r * 3.1 - 14 > freeTop;
+  const beside = x + r * 0.95 + 12;
+  const left = above ? Math.max(6, Math.min(x - w / 2, canvas.clientWidth - w - 6)) : Math.min(beside, canvas.clientWidth - w - 6);
+  const top = above ? ground - r * 3.1 - 14 : Math.max(freeTop + 2, ground - r * 1.75);
+  const tail = above ? [[x - 7, top + 29], [x, top + 39], [x + 7, top + 29]] : [[left + 1, top + 9], [left - 10, top + 16], [left + 1, top + 21]];
+  ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#172633'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.roundRect(left, top, w, 30, 12); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); tail.forEach(([a, b], k) => (k ? ctx.lineTo(a, b) : ctx.moveTo(a, b))); ctx.fill(); ctx.stroke();
+  if (above) ctx.fillRect(x - 6, top + 26, 12, 3.2); else ctx.fillRect(left + 0.8, top + 10, 3.2, 10);
+  ctx.fillStyle = '#172633'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(say, left + 10, top + 15.5);
 }
 
 let freeTop = 0;
@@ -422,7 +455,7 @@ for (const end of ['pointerup', 'pointercancel']) {
     if (sling) {
       const { target } = sling;
       if (end === 'pointerup' && target) toy = { from: home(), id: target, start: performance.now() };
-      else boop = performance.now();
+      else if (end === 'pointerup') tickle();
       sling = undefined; pressed = undefined; dirty = true;
       $('hover').hidden = true;
       return;
@@ -434,6 +467,7 @@ for (const end of ['pointerup', 'pointercancel']) {
 }
 function choosePoint(hit) {
   if (hit?.type === 'block') visit(hit.id);
+  else if (hit?.type === 'wolf') tickle();
   else if (hit?.type === 'mark') { pause(); go(hit.step); }
   else if (hit?.type === 'layer') {
     if (hit.link && hit.link !== hit.id) { visit(hit.link); return; }
@@ -481,7 +515,7 @@ function tell(hit, e) {
   const n = world.byId.get(hit.id);
   if (hit.type === 'block') $('hover').textContent = `${hit.id}${n.view ? `, a view over ${baseTables(hit.id).length} tables` : `, about ${count(n.rows)} rows`}. Click to open`;
   if (hit.type === 'aim') $('hover').textContent = `Let go to fly to ${name(hit.id)}`;
-  if (hit.type === 'wolf') $('hover').textContent = 'Pull me back, aim, and let go';
+  if (hit.type === 'wolf') $('hover').textContent = 'Click me, or pull me back and let go';
   if (hit.type === 'mark') $('hover').textContent = title(shown()[hit.step]);
   if (hit.type === 'layer') {
     const c = block?.info.columns.find((x) => x.name === hit.name);

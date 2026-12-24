@@ -63,7 +63,7 @@ Set `MIRROR=true` to watch an agent work, live and in 3D. Each table is a block,
 It is interactive:
 
 - **Click a block** to open it. Each layer is a column. The ones the agent used are coloured, and a linked column takes you to its table.
-- **Pull the wolf back**, aim and let go: it flies to that table and opens it. This only moves the view, never your data.
+- **Pull the wolf back**, aim and let go: it flies to that table and opens it. This only moves the view, never your data. Click it and it reacts.
 - **Click a number** to go to that step. Drag to turn, scroll to zoom.
 - **Keyboard:** arrow keys turn, `N` and `P` point at a table, Enter opens it and Escape closes it.
 
