@@ -95,6 +95,19 @@ test('mask: hides API keys and tokens', () => {
   }
 });
 
+test('mask: hides a token at the end of a sentence', () => {
+  assert.equal(maskText('Use eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signaturepart123.'), 'Use [secret hidden].');
+});
+
+test('mask: stays fast on long and strange text', () => {
+  for (const text of ['a'.repeat(300_000), 'eyJ' + 'a'.repeat(300_000), '-----BEGIN PRIVATE KEY-----\n'.repeat(20_000), 'a.'.repeat(150_000), '1 '.repeat(150_000)]) {
+    const start = performance.now();
+    assert.equal(maskText(text), text);
+    const took = performance.now() - start;
+    assert.ok(took < 2000, `${text.slice(0, 20)} took ${Math.round(took)} ms`);
+  }
+});
+
 test('mask: leaves ordinary values alone', () => {
   for (const v of [
     '234123412347', '1735000000', '2026-12-24T01:50:00.123Z',
