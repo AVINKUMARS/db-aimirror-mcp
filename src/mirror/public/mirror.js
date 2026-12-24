@@ -320,7 +320,7 @@ function wolfActor(now, t, jump, busy, step, blink) {
       const mood = sling || (flying && part.fly < 1) ? 'wow' : doing ? (calm.matches ? 'laugh' : doing.mood) : perch ? 'happy' : FACE[step.state] ?? 'happy';
       drawWolf(ctx, x, y, r, { tilt, mood, blink, nod: doing?.nod, wag: doing?.wag ?? (busy ? Math.sin(now / 130) : 0), squash: doing?.squash ?? part.squash, look: sling ? Math.sign(sling.x - sling.nowX) : 0 });
       ctx.globalAlpha = 1;
-      return { type: 'wolf', x, y, r, speak: doing && (() => speech(act.say, x0, ground, r)) };
+      return { type: 'wolf', x, y, r, speak: doing ? () => speech(act.say, x0, ground, r) : undefined };
     },
   };
 }
