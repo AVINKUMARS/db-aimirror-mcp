@@ -28,6 +28,25 @@ function size(name) {
 }
 const links = (name) => db.prepare(`PRAGMA foreign_key_list(${quote(name)})`).all();
 
+// Both checks keep other queries waiting, so large files are skipped.
+// Following every link is much slower than reading the file once.
+const CHECK_FILE = 100 * 2 ** 20;
+const CHECK_LINKS = 10 * 2 ** 20;
+function damaged() {
+  try {
+    // It also reports values that break a column's rules. The file is fine then.
+    const found = db.prepare('PRAGMA quick_check(1)').get().quick_check;
+    return found !== 'ok' && !/^(NULL|\S+) value in /.test(found);
+  } catch (e) {
+    if (e.errcode === 11) return true; // SQLITE_CORRUPT
+    throw e;
+  }
+}
+// One table at a time: a link that is defined wrongly makes the check fail.
+function broken(name) {
+  try { return Boolean(db.prepare(`PRAGMA foreign_key_check(${quote(name)})`).get()); } catch { return false; }
+}
+
 // Reads SQLite's plan: which tables it goes through, and with which index.
 function plan(sql, params = []) {
   const steps = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params).map((r) => r.detail);
@@ -90,6 +109,8 @@ const tasks = {
     const pages = one('page_count');
     const empty = pages ? Math.round((100 * one('freelist_count')) / pages) : 0;
     const notes = [];
+    const bytes = pages * one('page_size');
+    if (bytes <= CHECK_FILE && damaged()) return { size: bytes, notes: [{ urgent: true, title: 'The file is damaged', text: 'Some data may be lost or wrong. Keep a copy of the file, then restore a backup or try the .recover command of the sqlite3 program.' }] };
     if (empty >= 20) notes.push({ title: `${empty}% of the file is empty space`, text: 'VACUUM gives it back. It needs a quiet moment and free disk space.' });
     const plain = objects().filter((o) => o.type === 'table');
     // Virtual tables, such as full-text search, and their helper tables can't be given a key.
@@ -102,7 +123,9 @@ const tasks = {
       return size(o.name) >= 5000 ? links(o.name).filter((l) => l.seq === 0 && !first.has(l.from)).map((l) => `${o.name}.${l.from}`) : [];
     });
     if (unlinked.length) notes.push({ title: `${unlinked.length} ${unlinked.length === 1 ? 'link has' : 'links have'} no index`, text: `Joining through ${unlinked.slice(0, 5).join(', ')} reads the whole table. An index on that column would help.` });
-    return { size: pages * one('page_size'), notes, biggest: plain.map((o) => ({ table: o.name, rows: size(o.name) })).sort((a, b) => b.rows - a.rows).slice(0, 6) };
+    const lost = bytes <= CHECK_LINKS ? plain.filter((o) => broken(o.name)) : [];
+    if (lost.length) notes.push({ title: `${lost.length} ${lost.length === 1 ? 'table has' : 'tables have'} broken links`, text: `${lost.slice(0, 5).map((o) => o.name).join(', ')}. Some rows there point to rows that don’t exist.` });
+    return { size: bytes, notes, biggest: plain.map((o) => ({ table: o.name, rows: size(o.name) })).sort((a, b) => b.rows - a.rows).slice(0, 6) };
   },
 };
 
