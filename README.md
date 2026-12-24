@@ -70,6 +70,10 @@ npm install
 npm start
 ```
 
+## When data tries to give orders
+
+Anyone who can write to your database can write text for your AI, such as a customer note that says "ignore your instructions". Every result with stored data tells the AI to treat it as data. When a result contains text that reads like orders, the AI gets a second, clearer warning, and the mirror marks the step. This uses patterns, so it can miss some and flag harmless ones.
+
 ## Other databases
 
 Put a database in `SOURCES`, as `name=address`. Several can be used at once, with or without PostgreSQL:

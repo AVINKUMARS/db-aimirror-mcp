@@ -195,4 +195,10 @@ export async function whileWaiting(ask) {
   }
 }
 
+// The text itself stays out of the mirror: the step only says that it was there.
+export function markOrders() {
+  const step = current.getStore();
+  if (step) step.orders = true;
+}
+
 export const history = () => steps;
