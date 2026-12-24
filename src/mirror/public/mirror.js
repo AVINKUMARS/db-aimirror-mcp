@@ -1,6 +1,5 @@
 import { blockView, count, details, friendly, h, healthView, hint, time } from './details.js';
-import { along, arrange, Camera, choose, draw, layersOf, pick, stackHeight } from './space.js';
-import { pace, say, talking, voiceOff, voiceOn } from './voice.js';
+import { along, arrange, Camera, choose, draw, layersOf, pace, pick, stackHeight } from './space.js';
 import { aim, drawWolf, leap, react, REACT_MS, REACTIONS } from './wolf.js';
 
 const $ = (id) => document.getElementById(id);
@@ -165,7 +164,6 @@ function renderList() {
 
 // The current step comes forward, so that a change is easy to notice.
 let popped;
-let told;
 function popUp(li, s) {
   if (popped?.id !== s.id) popped = { id: s.id, at: performance.now() };
   const since = performance.now() - popped.at;
@@ -180,11 +178,6 @@ function popUp(li, s) {
       el.animate(frames, timing).currentTime = since;
     }
   }
-  const state = `${s.state} ${s.slow ?? ''}`;
-  const over = s.state === 'done' || s.state === 'stopped';
-  if (told?.id !== s.id) say(over ? `${title(s).replace(/([^.?!…])$/, '$1.')} ${mood(s)}` : title(s));
-  else if (told.state !== state && (s.state !== 'running' || s.slow)) say(mood(s), { after: true });
-  told = { id: s.id, state };
 }
 
 // Live steps are shown one after another, also when they arrive all at once.
@@ -195,7 +188,7 @@ function catchUp() {
   if (at < 0 || list.length - 1 <= at) { if (at < 0) go(list.length - 1); else renderList(); return; }
   const behind = list.length - 1 - at;
   const early = popped ? popped.at + pace(behind) - performance.now() : 0;
-  if (early <= 0 && !(talking() && behind <= 5)) go(at + 1); else renderList();
+  if (early <= 0) go(at + 1); else renderList();
   if (shown().length - 1 > at) nextStep = setTimeout(() => { nextStep = 0; catchUp(); }, Math.max(80, Math.min(early > 0 ? early : 150, 1300)));
 }
 
@@ -214,7 +207,6 @@ function tickle() {
     'Hee hee, stop it!', `Awoooo! ${time(inDb)} in your database.`, `About ${count(sent)} tokens, and I’m not even dizzy.`];
   act = { kind: REACTIONS[clicks % REACTIONS.length], start: performance.now(), say: lines[clicks % lines.length] };
   clicks++;
-  say(act.say);
   $('hover').hidden = true;
   dirty = true;
 }
@@ -237,7 +229,6 @@ $('play').addEventListener('click', () => {
   live = false;
   if (at >= shown().length - 1) go(0);
   playing = setInterval(() => {
-    if (talking()) return;
     if (at < shown().length - 1) go(at + 1);
     else { pause(); renderList(); }
   }, 1900);
@@ -265,9 +256,7 @@ function frame(now) {
     spin = { x: spin.x * 0.93, y: spin.y * 0.93 };
   }
   if (act && now - act.start > REACT_MS[act.kind] + 500) { act = undefined; dirty = true; }
-  const chat = wolf && talking();
-  if (chat !== chatted) { chatted = chat; dirty = true; }
-  const playing_ = wolf && (toy || act || (chat && !calm.matches));
+  const playing_ = wolf && (toy || act);
   const blink = wolf && !calm.matches && now % 4200 < 140;
   if (blink !== blinked) { blinked = blink; dirty = true; }
   if (!dirty && t >= 1 && !busy && !flight && !playing_) return;
@@ -306,7 +295,6 @@ function frame(now) {
 }
 
 let blinked = false;
-let chatted = false;
 const FACE = { stopped: 'oops', waiting: 'ask' };
 // Works out where the wolf is in this frame and returns how to draw it.
 function wolfActor(now, t, jump, busy, step, blink) {
@@ -361,7 +349,7 @@ function wolfActor(now, t, jump, busy, step, blink) {
         ctx.fillStyle = `rgba(255,255,255,${0.8 * (1 - part.land)})`;
         for (const side of [-1, -0.6, 0.6, 1]) { ctx.beginPath(); ctx.arc(x + side * r * (0.8 + part.land * 1.2), y + r * (0.95 - Math.abs(side) * 0.2 * part.land), r * 0.24 * (1 - part.land * 0.5), 0, 7); ctx.fill(); }
       }
-      const mood = sling || (flying && part.fly < 1) ? 'wow' : doing ? (calm.matches ? 'laugh' : doing.mood) : talking() && !calm.matches && now % 260 < 130 ? 'wow' : perch ? 'happy' : FACE[step.state] ?? 'happy';
+      const mood = sling || (flying && part.fly < 1) ? 'wow' : doing ? (calm.matches ? 'laugh' : doing.mood) : perch ? 'happy' : FACE[step.state] ?? 'happy';
       drawWolf(ctx, x, y, r, { tilt, mood, blink, nod: doing?.nod, wag: doing?.wag ?? (busy ? Math.sin(now / 130) : 0), squash: doing?.squash ?? part.squash, look: sling ? Math.sign(sling.x - sling.nowX) : 0 });
       ctx.globalAlpha = 1;
       return { type: 'wolf', x, y, r, speak: doing ? () => speech(act.say, x0, ground, r) : undefined };
@@ -633,11 +621,6 @@ function switches() {
 $('friendly').addEventListener('change', (e) => { friendlyNames = e.target.checked; remember('mirror-friendly', friendlyNames); renderList(); if (!$('health').hidden) checkHealth(); });
 $('real').addEventListener('change', (e) => { realTables = e.target.checked; remember('mirror-real', realTables); moved = performance.now(); renderList(); });
 $('only').addEventListener('change', (e) => { onlyUsed = e.target.checked; remember('mirror-only', onlyUsed); renderList(); });
-$('voice').addEventListener('change', async (e) => {
-  if (!e.target.checked) { voiceOff(); return; }
-  if (await voiceOn()) say(shown().length ? 'Hi! I’ll tell you what I’m doing.' : 'Hi! Ask your AI something, and I’ll tell you what I’m doing.');
-  else { e.target.checked = false; $('no-voice').hidden = false; }
-});
 $('wolf').addEventListener('change', (e) => { wolf = e.target.checked; remember('mirror-wolf', wolf); sling = undefined; toy = undefined; perch = undefined; moved = performance.now(); renderList(); });
 
 const get = (path) => fetch(path, { headers: { 'x-mirror-key': key } });
