@@ -4,6 +4,8 @@ A self-hosted [MCP](https://modelcontextprotocol.io) server that lets AI agents 
 
 **See what the agent does.** [The mirror](#the-mirror) shows every step live in 3D, with the reason the agent gives for it.
 
+![An AI agent answers four questions, step by step. Then a person clicks the wolf, launches it at a table and the table opens](docs/images/mirror.gif)
+
 **Read-only by default.** It can also ask a person to approve every change, hide personal data, stop expensive queries and record what each agent did.
 
 ## Quick start
