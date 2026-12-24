@@ -2,6 +2,8 @@
 
 A self-hosted [MCP](https://modelcontextprotocol.io) server that lets AI agents work with your databases. They can read PostgreSQL, Supabase, MySQL, MariaDB and SQLite, and (optionally) change PostgreSQL. [What works where](#other-databases). It runs over stdio, Streamable HTTP or legacy SSE.
 
+**[Try the live demo](https://aimirror.thola.ai)** with an invented shop. There's nothing to install.
+
 **See what the agent does.** [The mirror](#the-mirror) shows every step live in 3D, with the reason the agent gives for it.
 
 ![An AI agent answers four questions, step by step. Then a person clicks the wolf, launches it at a table and the table opens](docs/images/mirror.gif)
@@ -10,7 +12,7 @@ A self-hosted [MCP](https://modelcontextprotocol.io) server that lets AI agents 
 
 ## Try it in one minute
 
-No database, no AI and no keys. This starts the mirror with an invented shop and four questions to click:
+Open [aimirror.thola.ai](https://aimirror.thola.ai), or run the same demo yourself. No database, no AI and no keys. This starts the mirror with an invented shop and four questions to click:
 
 ```bash
 docker run --rm -p 3000:3000 ghcr.io/scalingwolf/db-aimirror-mcp:latest --demo
