@@ -1,9 +1,10 @@
 // Picks what to draw: the tables the agent used and the ones linked to them,
 // or the largest tables before it has used any.
 // A large database would otherwise be a cloud of dots.
-export function choose(graph, used, limit = 24) {
+export function choose(graph, used, { limit = 24, only = false } = {}) {
   const known = new Map(graph.tables.map((t) => [t.id, t]));
   const picked = new Set(used.filter((id) => known.has(id)));
+  if (only) limit = 0;
   const near = graph.links.flatMap((l) => (picked.has(l.source) ? [l.target] : picked.has(l.target) ? [l.source] : []))
     .filter((id) => known.has(id) && !picked.has(id)).sort((a, b) => known.get(b).rows - known.get(a).rows);
   for (const id of picked.size ? near : known.keys()) {
@@ -60,10 +61,11 @@ export class Camera {
     this.distance = Math.max(7, radius * (width < height ? 3.1 : 2.35) + 3);
   }
 
-  resize(width, height) {
+  // Keeps the scene in the free space between the title and the controls.
+  resize(width, height, top = 0, bottom = height) {
     this.cx = width / 2;
-    this.cy = height * (width < 500 ? 0.5 : height < 600 ? 0.6 : 0.53);
-    this.focal = Math.min(width, height) * 1.15;
+    this.cy = top + (bottom - top) * 0.56;
+    this.focal = Math.min(Math.min(width, height) * 1.15, (bottom - top) * 1.75);
     this.update();
   }
 
@@ -188,6 +190,7 @@ export function draw(ctx, cam, world, scene, size) {
     ctx.font = `${strong ? 15 : 13}px ${scene.face}`;
     const w = ctx.measureText(n.label ?? n.name).width + 10;
     const spot = { x: n.screen[0] - w / 2, y: n.bottom + n.w * n.screen[3] * 0.75, w, h: 20 };
+    spot.y = Math.min(spot.y, (size.bottom ?? height) - spot.h);
     if (!clear(spot)) continue;
     used.push(spot);
     ctx.fillStyle = strong ? 'rgba(246,248,249,.92)' : 'rgba(223,230,234,.7)';
