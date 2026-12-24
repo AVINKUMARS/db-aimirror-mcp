@@ -104,7 +104,7 @@ To pick one up, open an issue with its number so nobody does it twice. Extension
 | 61 | Migration risk check | Works: `check_migration` |
 | 62 | Lock time estimate | Open |
 | 63 | Safer migration steps | Works: `check_migration` |
-| 64 | Automatic rollback script | Open |
+| 64 | Automatic rollback script | Works: `undo_script` |
 | 65 | Compare testing and production | Works: `schema_snapshot` |
 | 66 | Unused table finder | Works: `database_doctor` |
 | 67 | Naming checks | Works: `database_doctor`, basic |

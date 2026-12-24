@@ -8,6 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { reviewMigration } from '../src/toolkit/operations.js';
+import { actions, split } from '../src/toolkit/undo.js';
 import { lint } from '../src/toolkit/sql.js';
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
@@ -199,4 +200,40 @@ test('rate limit, expiry and stop file', async () => {
   assert.match((await c(...q)).text, /stopped/);
   await rm(file);
   assert.ok(!(await c(...q)).isError);
+});
+
+test('SQL is split at the right places', () => {
+  assert.deepEqual(split("SELECT ';'; -- a; b\nDO $x$ BEGIN; END $x$; /* ; */ SELECT \";\";"), ["SELECT ';'", 'DO $x$ BEGIN; END $x$', 'SELECT ";"']);
+  assert.deepEqual(actions("ADD a numeric(9,2) DEFAULT 1, DROP b, ALTER c SET DEFAULT 'x,y'"), ['ADD a numeric(9,2) DEFAULT 1', 'DROP b', "ALTER c SET DEFAULT 'x,y'"]);
+});
+
+test('undo_script: running a migration and its undo leaves the schema as it was', async () => {
+  await admin.query(`CREATE SCHEMA IF NOT EXISTS kit_undo; CREATE TABLE kit_undo.t (id int PRIMARY KEY, name varchar(20) DEFAULT 'none', age int NOT NULL, CONSTRAINT grown CHECK (age > 17));
+    CREATE INDEX t_name ON kit_undo.t (name) WHERE age > 20; CREATE VIEW kit_undo.v AS SELECT id FROM kit_undo.t; INSERT INTO kit_undo.t VALUES (1, 'a', 30);`);
+  const print = async () => (await call('schema_snapshot', { schema: 'kit_undo' })).json.objects;
+  const before = await print();
+  const migration = `BEGIN; ALTER TABLE kit_undo.t ADD COLUMN email text, ALTER name SET DEFAULT 'x', ALTER COLUMN age DROP NOT NULL, DROP CONSTRAINT grown, ALTER age TYPE bigint;
+    DROP INDEX kit_undo.t_name; CREATE TABLE kit_undo.extra (id int); CREATE INDEX extra_id ON kit_undo.extra (id); ALTER TABLE kit_undo.t RENAME COLUMN name TO title; CREATE OR REPLACE VIEW kit_undo.v AS SELECT id + 1 AS id FROM kit_undo.t; ALTER TABLE kit_undo.t RENAME TO people; COMMIT;`;
+  const answer = await call('undo_script', { sql: migration });
+  assert.ok(!answer.isError, answer.text);
+  const r = answer.json;
+  assert.equal(r.complete, true, JSON.stringify(r));
+  await admin.query(migration.replace('BEGIN;', '').replace('COMMIT;', ''));
+  assert.notDeepEqual(await print(), before);
+  for (const s of split(r.undo_sql)) await admin.query(s);
+  assert.deepEqual(await print(), before);
+  await admin.query('DROP SCHEMA kit_undo CASCADE');
+});
+
+test('undo_script says what cannot come back', async () => {
+  const r = (await call('undo_script', { sql: 'ALTER TABLE mcp_kit.orders DROP COLUMN status; DELETE FROM mcp_kit.orders; ALTER TABLE mcp_kit.orders ADD CHECK (amount > 0); VACUUM mcp_kit.orders' })).json;
+  assert.equal(r.complete, false);
+  assert.equal(r.cannot_be_undone.length, 4);
+  assert.match(r.cannot_be_undone[0].why, /backup/);
+});
+
+test('undo_script never removes something that was there before', async () => {
+  const r = (await call('undo_script', { sql: 'CREATE TABLE IF NOT EXISTS mcp_kit.orders (id int); CREATE SCHEMA IF NOT EXISTS mcp_kit; ALTER TABLE mcp_kit.orders ADD COLUMN IF NOT EXISTS status text; CREATE EXTENSION IF NOT EXISTS plpgsql; CREATE TABLE mcp_kit.brand_new (a int); ALTER TABLE mcp_kit.brand_new ALTER a TYPE bigint' })).json;
+  assert.equal(r.undo_sql, 'DROP TABLE mcp_kit.brand_new;');
+  assert.equal(r.complete, true);
 });
