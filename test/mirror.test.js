@@ -6,7 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { tablesIn } from '../src/mirror/events.js';
-import { arrange, choose } from '../src/mirror/public/space.js';
+import { arrange, choose, settle } from '../src/mirror/public/space.js';
 
 const url = process.env.TEST_DATABASE_URL;
 const PORT = 3977;
@@ -233,4 +233,20 @@ test('queries that run side by side count once', async () => {
 test('no index ideas for system tables', async () => {
   const { step } = await run('query', { sql: "SELECT count(*) FROM pg_attribute WHERE attlen = 77" });
   assert.deepEqual(step.plan.ideas, []);
+});
+
+test('a table name moves to a free place instead of disappearing', () => {
+  const taken = [{ x: 100, y: 100, w: 80, h: 20 }];
+  const clear = (r) => taken.every((u) => r.x > u.x + u.w || r.x + r.w < u.x || r.y > u.y + u.h || r.y + r.h < u.y);
+  const area = { width: 400, bottom: 300 };
+  const moved = { x: 110, y: 100, w: 80, h: 20 };
+  assert.equal(settle(moved, clear, area, 5), true);
+  assert.deepEqual([moved.x, moved.y], [110, 122]);
+  const aside = { x: 160, y: 100, w: 80, h: 20 };
+  assert.equal(settle(aside, clear, area, 5), true);
+  assert.deepEqual([aside.x, aside.y], [192, 100]);
+  assert.equal(settle({ x: 110, y: 100, w: 80, h: 20 }, clear, area, 0), false);
+  const edge = { x: -30, y: 290, w: 80, h: 20 };
+  assert.equal(settle(edge, clear, area, 5), true);
+  assert.deepEqual([edge.x, edge.y], [4, 280]);
 });
