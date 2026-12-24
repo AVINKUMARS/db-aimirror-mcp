@@ -209,8 +209,8 @@ function postgresHealth(d, name) {
       h('dt', {}, 'Database size'), h('dd', {}, bytes(d.size)),
       h('dt', {}, 'Connections'), h('dd', {}, `${d.connections} of ${d.most_connections}`),
       d.memory !== null && [h('dt', {}, 'Read from memory'), h('dd', {}, `${d.memory}%`)]),
-    h('h3', {}, 'Biggest tables'),
-    sizes(d.biggest, name),
+    d.biggest.length > 0 && h('h3', {}, 'Biggest tables'),
+    d.biggest.length > 0 && sizes(d.biggest, name),
     d.hidden > 0 && h('p', { className: 'quiet' }, `This login can’t see what ${n(d.hidden, 'other session is', 'other sessions are')} running, so slow queries there aren’t counted.`),
   ].flat().filter(Boolean);
 }
