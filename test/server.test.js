@@ -118,6 +118,13 @@ test('read-write mode can write', async () => {
   assert.equal(await count(), 3);
 });
 
+// PostgreSQL itself lets EXPLAIN ANALYZE create a table in a read-only transaction, so the rollback has to undo it.
+test('explain with analyze leaves nothing behind in read-only mode', async () => {
+  await ro.call('explain', { sql: 'CREATE TABLE mcp_test.left_behind AS SELECT 1 AS one', analyze: true });
+  const r = await ro.call('query', { sql: "SELECT to_regclass('mcp_test.left_behind') IS NULL AS gone" });
+  assert.match(r.content[0].text, /"gone":true/);
+});
+
 test('stdio mode serves the same read-only tools', async () => {
   const client = new Client({ name: 'test', version: '1.0.0' });
   await client.connect(new StdioClientTransport({

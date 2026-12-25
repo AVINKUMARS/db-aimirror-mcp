@@ -27,8 +27,8 @@ async function tableExists(db, schema, table) {
 export function register(mcp, db, { allowWrites = false } = {}) {
   mcp.tool(
     'list_migrations',
-    'List the migrations that this database has recorded, newest version first. It looks in the usual tracking tables (supabase_migrations.schema_migrations, public.schema_migrations, public.gorp_migrations and sys.migrations) and says which it found. '
-    + 'Give both schema and table if yours has another name. Use pending_migrations to compare with your migration files, and migration_diff to compare two databases.',
+    'List the migrations that this database has recorded, newest version first. It looks in the usual tracking tables (supabase_migrations.schema_migrations, public.schema_migrations, public.gorp_migrations and sys.migrations) and returns for each whether it was found, with the version and, if recorded, the name of its migrations. '
+    + 'Use it to see which version a database is on. An empty result means that no such table was found, not that no migration ever ran. Give both schema and table if yours has another name. Use pending_migrations to compare with your migration files, and migration_diff to compare two databases.',
     {
       schema: z.string().optional().describe('Schema of your tracking table. Works only together with table.'),
       table: z.string().optional().describe('Name of your tracking table. Works only together with schema.'),

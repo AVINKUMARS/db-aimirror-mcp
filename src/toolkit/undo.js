@@ -104,7 +104,9 @@ async function undoStatement(s, created) {
 export function register(mcp) {
   mcp.tool(
     'undo_script',
-    'Write the SQL that takes a migration back, from the definitions in this database. Call it BEFORE the migration runs: afterwards the old definitions are gone. Nothing is executed. It says clearly which steps cannot be undone.',
+    'Write the SQL that takes a migration back, from the definitions in this database. Call it BEFORE the migration runs: afterwards the old definitions are gone. Nothing is executed. '
+    + 'Returns undo_sql with the steps in reverse order, complete=false with the reasons if a step cannot be undone, and notes. It brings back structure, not deleted rows: those need a backup. '
+    + 'It reads the SQL with patterns, so try both scripts on a copy first. Use check_migration to see the risks of the migration itself.',
     { sql: z.string().max(200_000).describe('The migration that is about to run.') },
     guarded('undo_script', async ({ sql }) => {
       const steps = [];
