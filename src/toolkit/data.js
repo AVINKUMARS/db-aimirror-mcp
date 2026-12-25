@@ -39,8 +39,8 @@ export async function likelyRelationships(schema) {
 export function register(mcp) {
   mcp.tool(
     'profile_table',
-    `Describe the data in a table: empty values, distinct values, ranges, outliers, duplicate rows, badly formatted values, freshness and possible personal data. Reads at most ${SCAN_LIMIT} rows.`,
-    { schema: z.string(), table: z.string() },
+    `Describe the data in a table: empty values, distinct values, ranges, outliers, duplicate rows, badly formatted values, freshness and possible personal data. Use it to judge the quality of the data before you rely on it. Reads at most ${SCAN_LIMIT} rows.`,
+    { schema: z.string().describe('Schema name, such as "public".'), table: z.string().describe('Table name, without the schema.') },
     guarded('profile_table', async ({ schema, table }) => {
       const columns = await tableColumns(schema, table);
       const source = `(SELECT * FROM ${ident(schema)}.${ident(table)} LIMIT ${SCAN_LIMIT}) s`;
@@ -102,7 +102,7 @@ export function register(mcp) {
   mcp.tool(
     'find_personal_data',
     'Find columns that probably hold personal data, from column names and a sample of values. Values are never returned. It can miss data and can be wrong, so review the result.',
-    { schema: z.string() },
+    { schema: z.string().describe('Schema name, such as "public".') },
     guarded('find_personal_data', async ({ schema }) => {
       const tables = await rows(`SELECT c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = $1 AND c.relkind IN ('r','p','m') AND NOT c.relispartition AND has_table_privilege(c.oid, 'SELECT') ORDER BY 1 LIMIT 300`, [schema]);
@@ -130,8 +130,8 @@ export function register(mcp) {
     'relationships',
     'Show how the tables in a schema connect: declared foreign keys, and likely ones that were never declared. Can return a Mermaid diagram, and can count rows whose reference is missing.',
     {
-      schema: z.string(),
-      diagram: z.boolean().optional().default(false),
+      schema: z.string().describe('Schema name, such as "public".'),
+      diagram: z.boolean().optional().default(false).describe('Also return the relationships as a Mermaid diagram.'),
       check_missing: z.boolean().optional().default(false).describe('Count broken references for the undeclared relationships. Slow on large tables.'),
     },
     guarded('relationships', async ({ schema, diagram, check_missing }) => {
