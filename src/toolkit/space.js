@@ -30,8 +30,10 @@ const size = (bytes) => (bytes < 2 ** 20 ? `${Math.round(bytes / 1024)} kB` : by
 export function register(mcp) {
   mcp.tool(
     'wasted_space',
-    'Estimate how much disk space tables and indexes hold without using it (bloat), and how to get it back. It reads statistics only, so it is fast, also on large databases.',
-    { min_size_mb: z.number().min(0).optional().default(10).describe('Leave out anything smaller.') },
+    'Estimate how much disk space tables and indexes hold without using it (bloat), and how to get it back. Use it when the disk fills up or a table is larger than its rows explain. For a general health check, use database_doctor. '
+    + 'Returns a summary, up to 25 tables and 25 indexes that are more than 30% unused, each with size, waste and percent, and advice with the SQL to run. It runs none of that SQL. '
+    + 'It reads statistics, not the tables, so it is fast, but old statistics make it wrong. Tables that the role cannot read are missing.',
+    { min_size_mb: z.number().min(0).optional().default(10).describe('Leave out tables and indexes smaller than this many megabytes. Use 0 to see all.') },
     guarded('wasted_space', async ({ min_size_mb }) => {
       const least = Math.round(min_size_mb * 2 ** 20);
       const wasted = (list) => list.map((r) => ({ ...r, waste: Math.max(0, r.size - r.needed) })).filter((r) => r.waste > r.size * 0.3).sort((a, b) => b.waste - a.waste).slice(0, 25);

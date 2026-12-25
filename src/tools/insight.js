@@ -104,10 +104,11 @@ export function register(mcp, db, { serverCanWrite }) {
   mcp.tool(
     'search_schema',
     'Find the tables and columns that match business words, using names, comments and enum values. Use this first '
-    + 'on a large or unfamiliar database, before writing SQL. Include synonyms, e.g. ["customer","client","buyer"].',
+    + 'on a large or unfamiliar database, before writing SQL. If you know the table, use describe_table, and to search in the rows, use find_text. '
+    + 'Returns the best matches first, each with the matching columns, all column names, foreign keys and an estimated row count. Only tables that the current role can read are searched.',
     {
-      terms: z.array(z.string().min(1)).min(1).max(20),
-      limit: z.number().int().min(1).max(50).optional().default(10),
+      terms: z.array(z.string().min(1)).min(1).max(20).describe('Business words, with synonyms, such as ["customer", "client", "buyer"].'),
+      limit: z.number().int().min(1).max(50).optional().default(10).describe('How many tables to return.'),
     },
     async ({ terms, limit }) => {
       try {
@@ -160,8 +161,9 @@ export function register(mcp, db, { serverCanWrite }) {
 
   mcp.tool(
     'check_access',
-    'Show what the current database role may do: its attributes, and read and write access per table. Use it to plan '
-    + 'before trying statements that would be refused.',
+    'Show what the current database role may do: whether it is a superuser, and read, insert, update and delete access per table. Use it to plan before trying statements that would be refused, or after an error about permissions. '
+    + 'Any role can call it. It also says which tables use row-level security, where list_policies shows the rules, and warns if the role has more rights than an AI needs. '
+    + 'It covers whole tables, up to 500, not single columns. To create a limited role, use agent_role_sql.',
     { schema: z.string().optional().describe('Only this schema. Leave it out for all your own schemas.') },
     async ({ schema }) => {
       try {
@@ -190,8 +192,10 @@ export function register(mcp, db, { serverCanWrite }) {
 
   mcp.tool(
     'database_doctor',
-    'Read-only health check: missing primary keys, foreign keys without an index, duplicate, unused and invalid '
-    + 'indexes, constraints never validated, tables needing vacuum, heavy full scans, transaction ID age and, if pg_stat_statements is installed, the slowest queries.',
+    'Read-only health check of the whole database: missing primary keys, foreign keys without an index, duplicate, unused and invalid '
+    + 'indexes, constraints never validated, tables needing vacuum, heavy full scans, transaction ID age and, if pg_stat_statements is installed, the slowest queries. '
+    + 'Use it for a regular check, or to look for lasting causes when the database gets slower. For what is running right now use live_activity, and for one slow query use explain. '
+    + 'Returns findings with advice, the checks that found nothing, and the ones that were skipped with the reason. It changes nothing and reads system tables only, so it is quick.',
     {},
     async () => {
       const findings = {};
