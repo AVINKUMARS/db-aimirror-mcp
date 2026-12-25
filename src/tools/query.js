@@ -103,8 +103,9 @@ export function register(mcp, db) {
   mcp.tool(
     'explain',
     'Show how PostgreSQL would run a statement: the plan, the indexes it uses and the estimated cost. Use it to find out why a query is slow, before you change the query or add an index. '
-    + 'By default the statement is only planned, not run. With analyze=true it really runs, so the result has real times, but a slow query takes its full time. '
-    + 'Use compare_queries to compare two versions of a query, and suggest_indexes for index ideas.',
+    + 'By default the statement is only planned, not run. '
+    + 'With analyze=true it runs, and the plan shows real times and row counts, so a slow query takes its full time. Changes are refused or rolled back, unless the server was started with ALLOW_WRITE=true: then analyze=true really makes the change. '
+    + 'Use check_sql for a short verdict instead of a plan, suggest_indexes for index ideas, and compare_queries to check that two versions return the same rows.',
     {
       sql: z.string().describe('One SQL statement, without the word EXPLAIN.'),
       analyze: z.boolean().optional().default(false).describe('Run the statement and measure real times and row counts.'),
