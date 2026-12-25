@@ -92,10 +92,11 @@ export function register(mcp, db) {
 
   mcp.tool(
     'describe_table',
-    'Full description of a table: columns, types, PK, FKs, indexes, triggers, RLS policies, and row estimate.',
+    'Describe one table: columns with types and defaults, primary key, foreign keys, indexes, triggers, row-level security policies and an estimated row count. '
+    + 'Call it before you write a query for a table you do not know yet. It reads the structure only, not the rows: use sample_rows for those. An unknown table returns an error.',
     {
-      schema: z.string(),
-      table: z.string(),
+      schema: z.string().describe('Schema name, such as "public".'),
+      table: z.string().describe('Table name, without the schema.'),
     },
     async ({ schema, table }) => {
       try {
@@ -210,10 +211,11 @@ export function register(mcp, db) {
 
   mcp.tool(
     'list_indexes',
-    'List indexes, optionally filtered by schema and/or table. Includes size.',
+    'List indexes with their table, size, definition, and whether they are unique or the primary key. Use it to see which indexes exist before you suggest a new one. '
+    + 'Without a filter the list includes the system tables, so give a schema or table. Use suggest_indexes for index ideas, and wasted_space for bloated ones.',
     {
-      schema: z.string().optional(),
-      table: z.string().optional(),
+      schema: z.string().optional().describe('Only this schema. Leave it out for all schemas.'),
+      table: z.string().optional().describe('Only this table, without the schema.'),
     },
     async ({ schema, table }) => {
       try {
@@ -249,8 +251,9 @@ export function register(mcp, db) {
 
   mcp.tool(
     'list_functions',
-    'List user-defined functions and procedures with signatures and return type.',
-    { schema: z.string().optional() },
+    'List functions, procedures, aggregates and window functions with their arguments, return type and language. Use it to find a function by name or to learn how to call it. '
+    + 'It does not return the source code: run pg_get_functiondef through query for that. System and Supabase schemas are left out unless you name one.',
+    { schema: z.string().optional().describe('Only this schema. Leave it out for all your own schemas.') },
     async ({ schema }) => {
       try {
         const params = [];
@@ -284,8 +287,9 @@ export function register(mcp, db) {
 
   mcp.tool(
     'list_views',
-    'List views and materialized views.',
-    { schema: z.string().optional() },
+    'List views and materialized views, with the schema, name and kind of each. A view runs its query every time, while a materialized view stores the result and can be out of date. '
+    + 'It does not return the SQL behind a view: run pg_get_viewdef through query for that. System and Supabase schemas are left out unless you name one. Use list_tables for tables.',
+    { schema: z.string().optional().describe('Only this schema. Leave it out for all your own schemas.') },
     async ({ schema }) => {
       try {
         const params = [];
@@ -314,8 +318,9 @@ export function register(mcp, db) {
 
   mcp.tool(
     'list_enums',
-    'List enum types and their values.',
-    { schema: z.string().optional() },
+    'List enum types with all their allowed values, in sort order. Use it before you filter on an enum column or write to one, because any other value is an error. '
+    + 'describe_table shows which column uses which type. System and Supabase schemas are left out unless you name one.',
+    { schema: z.string().optional().describe('Only this schema. Leave it out for all your own schemas.') },
     async ({ schema }) => {
       try {
         const params = [];
@@ -347,8 +352,9 @@ export function register(mcp, db) {
 
   mcp.tool(
     'list_sequences',
-    'List sequences with current and last values.',
-    { schema: z.string().optional() },
+    'List sequences, the counters behind automatic ids, with their data type, start, minimum, maximum and step. '
+    + 'It does not return the current value: read last_value from pg_sequences through query for that. System and Supabase schemas are left out unless you name one.',
+    { schema: z.string().optional().describe('Only this schema. Leave it out for all your own schemas.') },
     async ({ schema }) => {
       try {
         const params = [];
@@ -381,10 +387,11 @@ export function register(mcp, db) {
 
   mcp.tool(
     'list_policies',
-    'List RLS policies, optionally filtered by schema and/or table.',
+    'List row-level security policies: the table, the roles and command each one applies to, and its conditions. Use it to find out why a role sees fewer rows than expected or cannot write. '
+    + 'A policy works only if row-level security is on for its table: check_access shows that, and what the current role may do.',
     {
-      schema: z.string().optional(),
-      table: z.string().optional(),
+      schema: z.string().optional().describe('Only this schema. Leave it out for all schemas.'),
+      table: z.string().optional().describe('Only this table, without the schema.'),
     },
     async ({ schema, table }) => {
       try {
@@ -412,10 +419,11 @@ export function register(mcp, db) {
 
   mcp.tool(
     'list_triggers',
-    'List triggers, optionally filtered by schema and/or table.',
+    'List triggers: the table, the event that starts each one, whether it runs before or after, and the function it calls. Use it to find out what else happens when a row changes. '
+    + 'A trigger for several events appears once per event. Tables that the current role cannot change may be missing.',
     {
-      schema: z.string().optional(),
-      table: z.string().optional(),
+      schema: z.string().optional().describe('Only this schema. Leave it out for all schemas.'),
+      table: z.string().optional().describe('Only this table, without the schema.'),
     },
     async ({ schema, table }) => {
       try {

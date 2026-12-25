@@ -162,7 +162,7 @@ export function register(mcp, db, { serverCanWrite }) {
     'check_access',
     'Show what the current database role may do: its attributes, and read and write access per table. Use it to plan '
     + 'before trying statements that would be refused.',
-    { schema: z.string().optional() },
+    { schema: z.string().optional().describe('Only this schema. Leave it out for all your own schemas.') },
     async ({ schema }) => {
       try {
         const role = (await db.query(`SELECT rolname AS role, rolsuper AS superuser, rolbypassrls AS bypasses_row_security,

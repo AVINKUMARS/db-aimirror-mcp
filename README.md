@@ -23,6 +23,7 @@ Open `http://localhost:3000`. The questions and steps are prepared, but every qu
 ## Listed on Glama
 
 [![DB AI Mirror MCP on Glama](https://glama.ai/mcp/servers/scalingwolf/db-aimirror-mcp/badges/score.svg)](https://glama.ai/mcp/servers/scalingwolf/db-aimirror-mcp)
+[![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/scalingwolf/db-aimirror-mcp)
 
 The [Glama page](https://glama.ai/mcp/servers/scalingwolf/db-aimirror-mcp) shows the server's settings, source and scores before you install it.
 

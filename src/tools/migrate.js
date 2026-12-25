@@ -27,13 +27,14 @@ async function tableExists(db, schema, table) {
 export function register(mcp, db, { allowWrites = false } = {}) {
   mcp.tool(
     'list_migrations',
-    'List applied migrations from known migration tables (supabase_migrations.schema_migrations, public.gorp_migrations, sys.migrations, etc.). Pass a specific schema/table to override probing.',
+    'List the migrations that this database has recorded, newest version first. It looks in the usual tracking tables (supabase_migrations.schema_migrations, public.schema_migrations, public.gorp_migrations and sys.migrations) and says which it found. '
+    + 'Give both schema and table if yours has another name. Use pending_migrations to compare with your migration files, and migration_diff to compare two databases.',
     {
-      schema: z.string().optional(),
-      table: z.string().optional(),
-      version_column: z.string().optional().default('version'),
-      name_column: z.string().optional(),
-      limit: z.number().int().min(1).max(2000).optional().default(500),
+      schema: z.string().optional().describe('Schema of your tracking table. Works only together with table.'),
+      table: z.string().optional().describe('Name of your tracking table. Works only together with schema.'),
+      version_column: z.string().optional().default('version').describe('Column with the version, for your own tracking table.'),
+      name_column: z.string().optional().describe('Column with the migration name, for your own tracking table.'),
+      limit: z.number().int().min(1).max(2000).optional().default(500).describe('How many migrations to return per table.'),
     },
     async ({ schema, table, version_column, name_column, limit }) => {
       try {
@@ -147,17 +148,18 @@ export function register(mcp, db, { allowWrites = false } = {}) {
 
   mcp.tool(
     'pending_migrations',
-    'Given a list of expected migration versions/names, return which are not yet applied. Lets the agent diff a local migrations directory against this database.',
+    'Find out which of your migration files have not run on this database yet. Give it the versions from your migrations folder. It returns the ones that are not recorded, with counts, and runs nothing. '
+    + 'It compares versions only, not the SQL. If the tracking table does not exist, it returns an error: list_migrations finds the table that is used.',
     {
       expected: z.array(
         z.object({
-          version: z.string(),
-          name: z.string().optional(),
+          version: z.string().describe('Exactly as it is recorded in the database, such as "20260525120000".'),
+          name: z.string().optional().describe('Only for reading. It is not compared.'),
         }),
-      ),
-      tracking_schema: z.string().optional().default('supabase_migrations'),
-      tracking_table: z.string().optional().default('schema_migrations'),
-      version_column: z.string().optional().default('version'),
+      ).describe('The migrations that should have run, usually one per file.'),
+      tracking_schema: z.string().optional().default('supabase_migrations').describe('Schema of the table that records migrations.'),
+      tracking_table: z.string().optional().default('schema_migrations').describe('Name of the table that records migrations.'),
+      version_column: z.string().optional().default('version').describe('Column with the version.'),
     },
     async ({ expected, tracking_schema, tracking_table, version_column }) => {
       try {
@@ -184,12 +186,13 @@ export function register(mcp, db, { allowWrites = false } = {}) {
 
   mcp.tool(
     'migration_diff',
-    'List versions present in this DB. The agent should call this on testing AND prod and diff the results to find env drift.',
+    'List every migration version recorded in this database, so that two databases can be compared. One call reads one database: call it on each, such as testing and production, and compare the lists to see what is missing where. '
+    + 'To compare the tables themselves use schema_snapshot, and to compare with your files use pending_migrations.',
     {
-      tracking_schema: z.string().optional().default('supabase_migrations'),
-      tracking_table: z.string().optional().default('schema_migrations'),
-      version_column: z.string().optional().default('version'),
-      name_column: z.string().optional().default('name'),
+      tracking_schema: z.string().optional().default('supabase_migrations').describe('Schema of the table that records migrations.'),
+      tracking_table: z.string().optional().default('schema_migrations').describe('Name of the table that records migrations.'),
+      version_column: z.string().optional().default('version').describe('Column with the version.'),
+      name_column: z.string().optional().default('name').describe('Column with the migration name, if there is one.'),
     },
     async ({ tracking_schema, tracking_table, version_column, name_column }) => {
       try {
