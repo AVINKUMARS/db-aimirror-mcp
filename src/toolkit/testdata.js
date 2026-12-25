@@ -87,8 +87,13 @@ export async function testData(schema, table, count) {
 export function register(mcp) {
   mcp.tool(
     'test_data_sql',
-    'Write the SQL that fills a table with invented rows for testing. It follows types, lengths, enums, unique columns and foreign keys. Nothing is executed and no stored value is read: a person runs it, on a test database.',
-    { schema: z.string(), table: z.string(), rows: z.number().int().min(1).max(100_000).optional().default(100) },
+    'Write the SQL that fills a table with invented rows for testing. It follows types, lengths, enums, unique columns and foreign keys. Nothing is executed and no stored value is read: a person runs it, on a test database only. '
+    + 'Returns the SQL as text and, where needed, the tables to fill first, the columns you have to fill yourself, and the check rules it could not follow. To see real rows instead, use sample_rows.',
+    {
+      schema: z.string().describe('Schema name, such as "public".'),
+      table: z.string().describe('The table to fill, without the schema.'),
+      rows: z.number().int().min(1).max(100_000).optional().default(100).describe('How many rows to invent.'),
+    },
     guarded('test_data_sql', async ({ schema, table, rows: count }) => {
       const { sql, parents, yours, checks } = await testData(schema, table, count);
       return ok({

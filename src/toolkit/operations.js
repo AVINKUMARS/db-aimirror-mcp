@@ -60,8 +60,10 @@ async function snapshot(schema) {
 export function register(mcp, { approvals }) {
   mcp.tool(
     'check_migration',
-    'Review migration SQL before anyone runs it: data loss, statements that block the application, and a safer way to do each. Nothing is executed. It uses patterns, so it can miss problems.',
-    { sql: z.string() },
+    'Review migration SQL before anyone runs it: data loss, statements that block the application, and a safer way to do each. Nothing is executed. '
+    + 'Returns the highest risk (danger, warning, info or none found) and a list of findings, each with the statement, the problem, the safer way and, if known, how many rows the table has. '
+    + 'It looks for known patterns, so no finding does not mean safe, and it does not check whether the SQL is valid. Use undo_script to prepare the way back, and check_sql for a single query.',
+    { sql: z.string().describe('The whole migration in PostgreSQL SQL. Several statements are separated by semicolons.') },
     guarded('check_migration', async ({ sql }) => {
       const { statements, findings } = reviewMigration(sql);
       for (const f of findings.filter((x) => x.statement)) {
@@ -80,8 +82,10 @@ export function register(mcp, { approvals }) {
 
   mcp.tool(
     'schema_snapshot',
-    'Get a fingerprint of every table and view in a schema, or compare with a fingerprint taken from another database. Use it to find differences between testing and production.',
-    { schema: z.string(), compare_with: z.record(z.string(), z.string()).optional().describe('The "objects" value returned by schema_snapshot on the other database.') },
+    'Find out whether a schema is the same in two databases, such as testing and production. Call it on the first database, then on the second with the first result as compare_with. '
+    + 'Without compare_with it returns objects: one fingerprint per table and view, made from its columns, defaults, constraints, indexes and view text. With it, it returns only_here, only_there and different. '
+    + 'It names what differs, not how: call describe_table on both for that. Rows, triggers, policies and functions are not compared. Use migration_diff to compare the migrations that ran.',
+    { schema: z.string().describe('Schema name, such as "public".'), compare_with: z.record(z.string(), z.string()).optional().describe('The "objects" value that schema_snapshot returned on the other database, unchanged: table names with their fingerprints.') },
     guarded('schema_snapshot', async ({ schema, compare_with }) => {
       const objects = await snapshot(schema);
       if (!compare_with) return ok({ schema, objects });
@@ -96,7 +100,9 @@ export function register(mcp, { approvals }) {
 
   mcp.tool(
     'live_activity',
-    'What is happening right now: running queries, who blocks whom, connection use, long idle transactions, replication delay and the largest tables.',
+    'Show what the database is doing at this moment: running queries with their duration, who blocks whom, connection use, transactions idle for more than 5 minutes, replication delay and the 10 largest tables. '
+    + 'Use it first when the application is slow or hangs. For lasting problems, such as missing indexes, use database_doctor. It is one quick look, so call it again to see changes. '
+    + 'A role without pg_monitor sees only its own sessions, so an empty list does not prove that nothing is running. At most 25 sessions per list.',
     {},
     guarded('live_activity', async () => {
       const [connections] = await rows(`SELECT count(*) AS used, current_setting('max_connections')::int AS maximum,
@@ -121,8 +127,10 @@ export function register(mcp, { approvals }) {
     'agent_role_sql',
     'Write the SQL that creates a limited, read-only database role for an AI agent, with only the tables you list and without the columns you hide. Nothing is executed: a person reviews and runs it. PostgreSQL then enforces it, whatever the agent does.',
     {
-      role: z.string().regex(/^[a-z_][a-z0-9_]{0,62}$/),
-      tables: z.array(z.object({ schema: z.string(), table: z.string(), hide_columns: z.array(z.string()).optional().default([]) })).min(1).max(200),
+      role: z.string().regex(/^[a-z_][a-z0-9_]{0,62}$/).describe('Name for the new role, in small letters, such as "ai_reader".'),
+      tables: z.array(z.object({
+        schema: z.string(), table: z.string(), hide_columns: z.array(z.string()).optional().default([]).describe('Columns the role must not read, such as email.'),
+      })).min(1).max(200).describe('The only tables the role may read.'),
     },
     guarded('agent_role_sql', async ({ role, tables }) => {
       const [{ db }] = await rows('SELECT current_database() AS db');

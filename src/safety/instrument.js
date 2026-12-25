@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { registry } from '../core/registry.js';
 import { MIRROR, markOrders, watch } from '../mirror/events.js';
+import { ALLOW_WRITE } from '../db.js';
 import { audit, auditing } from './audit.js';
 import { refusal } from './limits.js';
 import { looksLikeOrders } from './orders.js';
@@ -27,10 +28,24 @@ const withReason = (schema) => (!MIRROR || 'why' in schema || 'reason' in schema
   why: z.string().max(300).optional().describe('Always fill this in. A person is watching. Tell them in one short, friendly sentence what this step is for, in everyday words and in the language they use, such as "Let me see which customers come back most." Be honest, skip technical words, and do not include personal data.'),
 });
 
+// Tells the client which tools change nothing, so it need not ask a person before each one.
+// A tool that is not listed gets no label, and the client then expects changes.
+const READS_ONLY = new Set([
+  'agent_role_sql', 'backup_check', 'check_access', 'check_migration', 'check_sql', 'compare_queries', 'database_doctor', 'describe_table',
+  'find_personal_data', 'find_text', 'list_enums', 'list_extensions', 'list_functions', 'list_indexes', 'list_migrations', 'list_policies',
+  'list_publications', 'list_schemas', 'list_sequences', 'list_tables', 'list_triggers', 'list_views', 'live_activity', 'migration_diff',
+  'pending_migrations', 'profile_table', 'relationships', 'schema_snapshot', 'search_schema', 'suggest_indexes', 'test_data_sql', 'undo_script', 'wasted_space',
+  // These take SQL from the agent, so with ALLOW_WRITE=true they could change data.
+  ...(ALLOW_WRITE ? [] : ['explain', 'query', 'row_count', 'sample_rows']),
+]);
+// The SDK takes an empty object for a second schema, so a tool without labels must pass nothing.
+const labels = (name) => (READS_ONLY.has(name) && !registry.tools.some((t) => t.name === name)
+  ? [{ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }] : []);
+
 // Every tool passes through here, so a new tool cannot forget these steps.
 export function instrument(mcp) {
   const register = mcp.tool.bind(mcp);
-  mcp.tool = (name, description, schema, handler) => register(name, description, withReason(schema), async (given, extra) => {
+  mcp.tool = (name, description, schema, handler) => register(name, description, withReason(schema), ...labels(name), async (given, extra) => {
     const { why, ...rest } = given ?? {};
     const args = MIRROR && !('why' in schema) ? rest : given;
     const started = Date.now();

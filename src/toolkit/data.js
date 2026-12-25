@@ -39,7 +39,9 @@ export async function likelyRelationships(schema) {
 export function register(mcp) {
   mcp.tool(
     'profile_table',
-    `Describe the data in a table: empty values, distinct values, ranges, outliers, duplicate rows, badly formatted values, freshness and possible personal data. Use it to judge the quality of the data before you rely on it. Reads at most ${SCAN_LIMIT} rows.`,
+    `Describe the data in a table: empty values, distinct values, ranges, outliers, duplicate rows, badly formatted values, freshness and possible personal data. Use it to judge the quality of the data before you rely on it. `
+    + `Returns a list of issues in plain words, the newest dates, and the numbers per column. It reads the first ${SCAN_LIMIT} rows it finds, and partial=true means the table may have more. It can take some seconds on a wide table. `
+    + 'For the structure use describe_table, and for a few example rows use sample_rows.',
     { schema: z.string().describe('Schema name, such as "public".'), table: z.string().describe('Table name, without the schema.') },
     guarded('profile_table', async ({ schema, table }) => {
       const columns = await tableColumns(schema, table);
@@ -101,7 +103,9 @@ export function register(mcp) {
 
   mcp.tool(
     'find_personal_data',
-    'Find columns that probably hold personal data, from column names and a sample of values. Values are never returned. It can miss data and can be wrong, so review the result.',
+    'Find columns that probably hold personal data or secrets, such as emails, phone numbers and keys, in all tables of a schema. Use it before you share data or give an AI access: agent_role_sql can then hide those columns. '
+    + 'It looks at column names and at 200 rows per table, for up to 300 tables. It returns the table, the column and the reason, never the values. '
+    + 'It can miss data and can be wrong, so review the result. Tables that the role cannot read are not checked. For the quality of one table, use profile_table.',
     { schema: z.string().describe('Schema name, such as "public".') },
     guarded('find_personal_data', async ({ schema }) => {
       const tables = await rows(`SELECT c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -128,11 +132,13 @@ export function register(mcp) {
 
   mcp.tool(
     'relationships',
-    'Show how the tables in a schema connect: declared foreign keys, and likely ones that were never declared. Can return a Mermaid diagram, and can count rows whose reference is missing.',
+    'Show how all the tables in a schema connect. Use it before you join tables you do not know, or to find foreign keys that someone forgot to declare. For the keys of one table, describe_table is enough. '
+    + 'Returns two lists: declared foreign keys, and likely_but_not_declared, which are guesses from column names such as customer_id, so confirm them. '
+    + 'check_missing=true adds the number of rows that point to nothing to each guess, or not_checked if the role may not read a table.',
     {
       schema: z.string().describe('Schema name, such as "public".'),
-      diagram: z.boolean().optional().default(false).describe('Also return the relationships as a Mermaid diagram.'),
-      check_missing: z.boolean().optional().default(false).describe('Count broken references for the undeclared relationships. Slow on large tables.'),
+      diagram: z.boolean().optional().default(false).describe('Also return a Mermaid ER diagram as text in the field mermaid. Dotted lines are guesses.'),
+      check_missing: z.boolean().optional().default(false).describe('Count the rows that point to nothing, for the guessed relationships only. It reads whole tables, so it is slow on large ones.'),
     },
     guarded('relationships', async ({ schema, diagram, check_missing }) => {
       const declared = await rows(`SELECT c.relname AS table, r.relname AS ref_table, k.conname AS name, pg_get_constraintdef(k.oid) AS definition

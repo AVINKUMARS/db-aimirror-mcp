@@ -24,7 +24,9 @@ export function review(s, now = Date.now()) {
 export function register(mcp) {
   mcp.tool(
     'backup_check',
-    'Check what this server shows about its backups: archiving of the change log, failures, replicas and forgotten replication slots. It cannot see backups made outside of PostgreSQL, and says so.',
+    'Check what this server shows about its backups: archiving of the change log, failures, replicas and forgotten replication slots. Use it before a risky change, or when someone asks whether the data is safe. '
+    + 'Returns a summary, the problems, what looks good, and questions to ask a person. It cannot see pg_dump jobs, disk snapshots or backups by a hosting provider, so a clean result does not prove that a backup exists. '
+    + 'On a replica it only says to ask the main server. Use database_doctor for the health of tables and indexes.',
     {},
     guarded('backup_check', async () => {
       const [s] = await rows(`

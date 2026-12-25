@@ -72,6 +72,16 @@ test('write tools are only registered when ALLOW_WRITE=true', async () => {
   }
 });
 
+test('every tool says whether it only reads', async () => {
+  const labels = async (s) => Object.fromEntries((await s.client.listTools()).tools.map((t) => [t.name, t.annotations?.readOnlyHint]));
+  const a = await labels(ro), b = await labels(rw);
+  assert.deepEqual(Object.keys(a).filter((t) => a[t] !== true), [], 'in read-only mode every tool is labelled as reading');
+  for (const t of ['query', 'explain', 'sample_rows', 'row_count', 'execute', 'delete_rows', 'truncate', 'apply_migration']) {
+    assert.notEqual(b[t], true, `${t} can change data when ALLOW_WRITE=true`);
+  }
+  assert.equal(b.list_tables, true);
+});
+
 test('read-only mode can read', async () => {
   const r = await ro.call('query', { sql: 'SELECT name FROM mcp_test.items ORDER BY id' });
   assert.ok(!r.isError, r.content[0].text);

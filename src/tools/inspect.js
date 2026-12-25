@@ -36,8 +36,9 @@ function schemaFilter(includeInternal) {
 export function register(mcp, db) {
   mcp.tool(
     'list_schemas',
-    'List database schemas with table counts. Hides Supabase-internal schemas unless include_internal=true.',
-    { include_internal: z.boolean().optional().default(false) },
+    'List the schemas of this database, each with its number of tables and views. Use it as the first step on an unknown database, then list_tables for one schema, or search_schema if you know what you are looking for. '
+    + 'PostgreSQL system schemas are never shown, and Supabase ones only with include_internal=true. The count covers only tables that the current role may use, so 0 can also mean no access.',
+    { include_internal: z.boolean().optional().default(false).describe('Also show the schemas that Supabase manages, such as auth and storage.') },
     async ({ include_internal }) => {
       try {
         const r = await db.query(
@@ -61,10 +62,11 @@ export function register(mcp, db) {
 
   mcp.tool(
     'list_tables',
-    'List tables. Filter by schema; hides Supabase-internal schemas unless include_internal=true.',
+    'List the tables and views that the current role may use, with the schema, name and type of each. Use it to see what exists. Then describe_table shows the columns of one table. '
+    + 'On a large database use search_schema, which finds tables by meaning. Supabase schemas are left out unless you name one or set include_internal=true. Materialized views are only in list_views.',
     {
-      schema: z.string().optional(),
-      include_internal: z.boolean().optional().default(false),
+      schema: z.string().optional().describe('Only this schema, by its exact name, such as "public".'),
+      include_internal: z.boolean().optional().default(false).describe('Also show the schemas that Supabase manages, such as auth and storage. Ignored when schema is given.'),
     },
     async ({ schema, include_internal }) => {
       try {
@@ -388,7 +390,7 @@ export function register(mcp, db) {
   mcp.tool(
     'list_policies',
     'List row-level security policies: the table, the roles and command each one applies to, and its conditions. Use it to find out why a role sees fewer rows than expected or cannot write. '
-    + 'A policy works only if row-level security is on for its table: check_access shows that, and what the current role may do.',
+    + 'A policy works only if row-level security is on for its table: check_access shows that, and what the current role may do. Without a filter it returns the policies of all schemas.',
     {
       schema: z.string().optional().describe('Only this schema. Leave it out for all schemas.'),
       table: z.string().optional().describe('Only this table, without the schema.'),
@@ -420,7 +422,7 @@ export function register(mcp, db) {
   mcp.tool(
     'list_triggers',
     'List triggers: the table, the event that starts each one, whether it runs before or after, and the function it calls. Use it to find out what else happens when a row changes. '
-    + 'A trigger for several events appears once per event. Tables that the current role cannot change may be missing.',
+    + 'A trigger for several events appears once per event. Tables that the current role cannot change may be missing. To see all details of one table, use describe_table.',
     {
       schema: z.string().optional().describe('Only this schema. Leave it out for all schemas.'),
       table: z.string().optional().describe('Only this table, without the schema.'),
@@ -455,7 +457,9 @@ export function register(mcp, db) {
 
   mcp.tool(
     'list_publications',
-    'List logical replication publications and their tables (used by Supabase Realtime).',
+    'List the publications for logical replication: which changes each one sends (insert, update, delete, truncate) and for which tables. '
+    + 'Use it when a subscriber or Supabase Realtime does not receive the changes of a table: the table may be missing here. Returns two lists, publications and tables, both empty if nothing is published. '
+    + 'For the delay of connected replicas, use live_activity.',
     {},
     async () => {
       try {
@@ -472,7 +476,8 @@ export function register(mcp, db) {
 
   mcp.tool(
     'list_extensions',
-    'List installed PostgreSQL extensions with versions.',
+    'List the extensions installed in this database, with the name, version and schema of each. Use it before you rely on one, such as PostGIS functions or pg_stat_statements. '
+    + 'Extensions that are available on the server but not installed are not shown: read pg_available_extensions through query for those. Use list_functions to see what your own schemas offer.',
     {},
     async () => {
       try {

@@ -82,8 +82,12 @@ export async function indexIdeas(sql, params) {
 export function register(mcp) {
   mcp.tool(
     'check_sql',
-    'Check a statement WITHOUT running it: is it valid, what would it cost, how many rows are expected, and does it contain common mistakes. Use it before a query you are unsure about.',
-    { sql: z.string(), params: z.array(z.any()).optional() },
+    'Check one statement WITHOUT running it: is it valid, what would it cost, how many rows are expected, which tables are read in full, and does it contain common mistakes. Use it before a query you are unsure about. '
+    + 'A statement with an error returns valid=false with the reason, not a failed call. Use explain for the full plan, query to get the rows, and check_migration for SQL that changes tables.',
+    {
+      sql: z.string().describe('One SQL statement. It may contain $1, $2 and so on.'),
+      params: z.array(z.any()).optional().describe('Values for $1, $2 and so on, in that order.'),
+    },
     async ({ sql, params }) => {
       try {
         const r = await readOnlyQuery(`EXPLAIN (FORMAT JSON) ${sql}`, params);
@@ -101,8 +105,14 @@ export function register(mcp) {
 
   mcp.tool(
     'compare_queries',
-    'Run two SELECT statements and report whether they return the same rows, ignoring order. Use it to verify a rewritten query, or to reconcile two tables.',
-    { sql_a: z.string(), sql_b: z.string(), examples: z.number().int().min(0).max(50).optional().default(5) },
+    'Run two SELECT statements and report whether they return the same rows, ignoring order. Use it to verify a rewritten query, or to reconcile two tables. To compare only their speed, use explain on each. '
+    + 'Returns same, the number of rows of each, how many rows only one of them has, and some examples of those. Both need the same number of columns with matching types, or it returns an error. '
+    + 'Both run in full, so add a WHERE on large tables.',
+    {
+      sql_a: z.string().describe('The first SELECT, such as the original query.'),
+      sql_b: z.string().describe('The second SELECT, such as the rewritten query.'),
+      examples: z.number().int().min(0).max(50).optional().default(5).describe('How many differing rows to show from each side.'),
+    },
     guarded('compare_queries', async ({ sql_a, sql_b, examples }) => {
       const a = trimSql(sql_a);
       const b = trimSql(sql_b);
@@ -123,8 +133,10 @@ export function register(mcp) {
 
   mcp.tool(
     'suggest_indexes',
-    'Suggest indexes for one query from its plan. If the hypopg extension is installed, each suggestion is tested as a hypothetical index and the new cost is shown. Nothing is created.',
-    { sql: z.string() },
+    'Suggest indexes for one slow query. The query is planned, not run, and no index is created. Use explain to see the plan itself, and database_doctor to find missing indexes without a query. '
+    + 'Returns the current cost and, for each table that is read in full with a filter, the CREATE INDEX statement. An empty list means that no such table was found. '
+    + 'With the hypopg extension each idea is also tested, with the cost before and after. Without it the ideas are untested, and a note says so.',
+    { sql: z.string().describe('One complete statement, usually a SELECT, with real values instead of $1. The values can change the plan.') },
     guarded('suggest_indexes', async ({ sql }) => {
       const { plan, suggestions, hypo } = await indexIdeas(sql);
       return ok({
